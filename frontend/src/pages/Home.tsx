@@ -5,111 +5,124 @@ export function Home() {
   return (
     <div className="page">
       <section className="hero">
-        <p className="eyebrow">A hands-on guide to speculative decoding</p>
+        <p className="eyebrow">An interactive laboratory</p>
         <h1>
-          Make a big AI model answer faster, <em>without changing a single word</em>
+          Speculative decoding: <em>faster generation, identical output</em>
         </h1>
         <p className="lede">
-          AI chat models write their answers one small piece at a time, and every piece needs one
-          slow pass through the big model. Speculative decoding adds a small, fast helper model that
-          guesses the next few pieces. The big model then checks all of those guesses in one pass
-          and keeps every guess it agrees with.
+          A language model generates text one token at a time, and each token requires a full
+          forward pass through the model. Speculative decoding (Leviathan et al., 2023; Chen et al.,
+          2023) pairs the large model with a smaller, faster one. The small model proposes several
+          tokens; the large model evaluates all of them in a single pass and accepts those that
+          match its own choices. When most proposals are accepted, the large model runs fewer passes,
+          and its output is unchanged.
         </p>
       </section>
 
       <section className="home-demo">
-        <h2>Watch it in 30 seconds</h2>
+        <h2>The idea in one animation</h2>
         <p className="panel-note">
-          Top: the normal way. Bottom: the same sentence with a small model guessing ahead. Watch the
-          "big-model passes" counters.
+          The upper lane shows standard decoding; the lower lane shows the same sentence produced
+          with speculative decoding. The counters record how many forward passes of the large model
+          each approach requires.
         </p>
         <GuessCheckDemo />
       </section>
 
       <section className="cards">
         <article className="card">
-          <h2>1. Why it can be faster</h2>
+          <h2>Why it can be faster</h2>
           <p>
-            For the big model, checking 4 guesses in one pass takes only a little longer than
-            writing 1 word (about 1.2 times as long on a laptop). Each correct guess is a word you did
-            not have to wait a whole pass for.
+            At small batch sizes, a forward pass is limited mainly by reading the model's weights
+            from memory, so scoring several tokens in one pass costs little more than scoring one.
+            In our laptop measurements, a pass over five tokens took about 1.2 times as long as a pass
+            over one.
           </p>
         </article>
         <article className="card">
-          <h2>2. Why the answer stays the same</h2>
+          <h2>Why the output does not change</h2>
           <p>
-            The big model only keeps a guess if it would have written that exact word itself. A wrong
-            guess is thrown away and replaced. So a bad helper makes things slower, never wrong.
+            A proposal is accepted only if the large model would have produced it. A rejected
+            proposal is replaced by the large model's own token, so a poor draft model reduces speed,
+            not correctness. Under sampling, the acceptance rule preserves the large model's output
+            distribution exactly.
           </p>
         </article>
         <article className="card">
-          <h2>3. Why it is not always faster</h2>
+          <h2>Why it is not always faster</h2>
           <p>
-            Guessing takes time too. If the helper guesses wrong a lot, or is not much faster than
-            the big model, the saving disappears. On this site you measure that for real instead of
-            taking it on trust.
+            Proposals have a cost, and so does verifying them. If the small model is rarely right,
+            or is not much cheaper to run than the large one, the saving disappears. The recorded
+            runs on this site show both outcomes, and the live server lets you measure them
+            yourself.
           </p>
         </article>
       </section>
 
       <section className="glossary">
-        <h2>Six words you will see on this site</h2>
+        <h2>Terms used throughout</h2>
         <dl>
           <div>
             <dt>Token</dt>
-            <dd>A word or a piece of a word. Models write one token at a time.</dd>
+            <dd>A word or part of a word; the unit in which language models read and generate text.</dd>
           </div>
           <div>
-            <dt>Big model (target)</dt>
-            <dd>The slow, accurate model whose answer you actually want. Here: Qwen2.5-1.5B.</dd>
+            <dt>Target model</dt>
+            <dd>The large model whose output is wanted. Here, Qwen2.5-1.5B-Instruct.</dd>
           </div>
           <div>
-            <dt>Small model (draft)</dt>
-            <dd>The fast helper that guesses ahead. Here: Qwen2.5-0.5B, a third of the size.</dd>
+            <dt>Draft model</dt>
+            <dd>The smaller model that proposes tokens. Here, Qwen2.5-0.5B-Instruct.</dd>
           </div>
           <div>
-            <dt>Pass</dt>
-            <dd>One run of a model over its input. A big-model pass is the expensive step.</dd>
+            <dt>Forward pass</dt>
+            <dd>One evaluation of a model on its input. A forward pass of the target model is the expensive step.</dd>
           </div>
           <div>
             <dt>Round</dt>
-            <dd>One cycle of "small model guesses, big model checks".</dd>
+            <dd>One set of draft proposals followed by one verification pass of the target model.</dd>
           </div>
           <div>
             <dt>K</dt>
-            <dd>How many tokens the small model guesses in each round.</dd>
+            <dd>The number of tokens the draft model proposes in each round.</dd>
           </div>
         </dl>
       </section>
 
       <section className="path">
-        <h2>Where to go next</h2>
+        <h2>How to use this site</h2>
         <ol className="path-list">
           <li>
             <Link to="/playground">
               <strong>Try it live</strong>
               <span>
-                Run real models, watch both versions race, and step through every guess. Starts with
-                a recorded example, so it works instantly.
+                Compare both methods on real models, replay the runs side by side, and examine every
+                proposal. Recorded examples are shown until a live run is started.
               </span>
             </Link>
           </li>
           <li>
             <Link to="/use">
-              <strong>Use it yourself</strong>
-              <span>Copy-paste code for Transformers, vLLM and llama.cpp, plus a checklist for when it helps.</span>
+              <strong>Use it in practice</strong>
+              <span>
+                Configuration for Hugging Face Transformers, vLLM and llama.cpp, with guidance on when
+                speculative decoding is likely to help.
+              </span>
             </Link>
           </li>
           <li>
             <Link to="/theory">
-              <strong>Understand the math</strong>
-              <span>Why the answer never changes, the speedup formula step by step, and when it breaks.</span>
+              <strong>Theory</strong>
+              <span>
+                The algorithm, the proof that the output distribution is preserved, the speedup model,
+                and the conditions under which it fails.
+              </span>
             </Link>
           </li>
           <li>
             <Link to="/lab">
-              <strong>Teach it as a class</strong>
-              <span>A 60-minute core session that needs no installation, plus an extended path.</span>
+              <strong>Lab guide</strong>
+              <span>A 60-minute core session that requires no installation, and an extended path.</span>
             </Link>
           </li>
         </ol>

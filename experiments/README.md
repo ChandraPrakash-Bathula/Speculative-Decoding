@@ -95,7 +95,7 @@ than paying for two copies.
 | `verify_claims.py` | checks each numeric claim against the records; `SKIP` when the records cannot settle it, never a silent pass |
 | `check_sampling_exactness.py` | tests speculative sampling's distributional guarantee on toy or real distributions |
 | `reference/` | a complete reference run (records, summary, claim check) for instructors to present from |
-| `record_examples.py` | records the three example runs the Try it live page opens with (`frontend/src/data/examples.json`) |
+| `record_examples.py` | records the example runs the Try it live page opens with (`frontend/src/data/examples-<id>.json`), locally or from a running server |
 | `results/records.json` | raw measurements plus machine metadata |
 | `results/summary.json` | aggregated figures |
 | `results/summary.txt` | the same aggregates as a readable report |

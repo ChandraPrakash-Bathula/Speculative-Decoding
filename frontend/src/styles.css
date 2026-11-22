@@ -1865,3 +1865,41 @@ select {
     animation: none;
   }
 }
+
+/* APA 7 reference lists: hanging indent, no bullets */
+.apa {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-width: 80ch;
+}
+
+.apa li {
+  padding-left: 2.2em;
+  text-indent: -2.2em;
+  margin-bottom: 0.6rem;
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+/* playground: switch between recorded machines */
+.machine-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  width: 100%;
+  font-size: 0.85rem;
+}
+
+.verdict-why p {
+  margin: 0 0 0.5rem;
+}
+
+.verdict-why ol {
+  margin: 0 0 0.6rem;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.3rem;
+}

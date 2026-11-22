@@ -13,7 +13,8 @@ import {
   type Round,
   type VerifyCostResult,
 } from "../api";
-import examplesFile from "../data/examples.json";
+import gpuExamples from "../data/examples-gpu.json";
+import laptopExamples from "../data/examples-laptop.json";
 import { SERIES } from "../theme";
 import { useServerState, deviceName } from "../hooks";
 import { Tex } from "../components/Tex";
@@ -33,10 +34,11 @@ import { formatMs, formatNumber, formatPercent } from "../components/charts/char
 
 interface ExamplesFile {
   meta: {
+    id: string;
+    label: string;
     recorded_at: string;
     device: string;
     dtype: string;
-    machine: string;
     draft_model: string;
     target_model: string;
     k: number;
@@ -45,7 +47,8 @@ interface ExamplesFile {
   examples: { prompt: string; baseline: BaselineResult; speculative: SpeculativeResult }[];
 }
 
-const EXAMPLES = examplesFile as unknown as ExamplesFile;
+// recorded sets, one per machine; produced by experiments/record_examples.py
+const MACHINES = [gpuExamples, laptopExamples] as unknown as ExamplesFile[];
 
 // prompt texts must match experiments/record_examples.py
 const PRESETS = [
@@ -63,21 +66,29 @@ interface ShownResult {
   spec: SpeculativeResult;
   /** for the live label: which machine produced it */
   device: string;
+  /** the recorded set this came from, for examples */
+  machine?: ExamplesFile["meta"];
   /** bumps on every new result so the race and stepper restart */
   key: string;
 }
 
-function exampleFor(prompt: string): ShownResult | null {
-  const ex = EXAMPLES.examples.find((e) => e.prompt === prompt);
+function exampleFor(prompt: string, machineId: string): ShownResult | null {
+  const set = MACHINES.find((m) => m.meta.id === machineId) ?? MACHINES[0];
+  const ex = set.examples.find((e) => e.prompt === prompt);
   if (!ex) return null;
   return {
     source: "example",
     prompt,
     baseline: ex.baseline,
     spec: ex.speculative,
-    device: EXAMPLES.meta.device,
-    key: `example:${prompt}`,
+    device: set.meta.device,
+    machine: set.meta,
+    key: `example:${set.meta.id}:${prompt}`,
   };
+}
+
+function formatDate(iso: string) {
+  return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
 }
 
 export function Playground() {
@@ -88,7 +99,8 @@ export function Playground() {
   const [k, setK] = useState(4);
   const [maxNewTokens, setMaxNewTokens] = useState(64);
 
-  const [shown, setShown] = useState<ShownResult | null>(() => exampleFor(PRESETS[0].prompt));
+  const [machineId, setMachineId] = useState(MACHINES[0].meta.id);
+  const [shown, setShown] = useState<ShownResult | null>(() => exampleFor(PRESETS[0].prompt, MACHINES[0].meta.id));
   const [sweep, setSweep] = useState<Record<number, SpeculativeResult>>({});
   const [sweepBaseline, setSweepBaseline] = useState<BaselineResult | null>(null);
   const [busy, setBusy] = useState<null | string>(null);
@@ -114,7 +126,14 @@ export function Playground() {
   function pickPreset(p: string) {
     setPrompt(p);
     if (busy) return;
-    const ex = exampleFor(p);
+    const ex = exampleFor(p, machineId);
+    if (ex) setShown(ex);
+  }
+
+  function pickMachine(id: string) {
+    setMachineId(id);
+    // show the same question as recorded on the other machine
+    const ex = exampleFor(shown?.prompt ?? prompt, id) ?? exampleFor(PRESETS[0].prompt, id);
     if (ex) setShown(ex);
   }
 
@@ -185,11 +204,11 @@ export function Playground() {
     const runPrompt = prompt;
 
     try {
-      setBusy("Part 1 of 2: the big model is answering on its own, one token per pass…");
+      setBusy("Part 1 of 2: the large model is generating on its own, one token per forward pass…");
       setLiveStage("baseline");
       const b = await streamOne("baseline", 1, setBaseChunks, setBaseElapsed);
 
-      setBusy(`Part 2 of 2: answering again, with the small model guessing ${k} tokens ahead…`);
+      setBusy(`Part 2 of 2: generating again, with the small model proposing ${k} tokens per round…`);
       setLiveStage("speculative");
       const s = await streamOne("speculative", k, setSpecChunks, setSpecElapsed);
 
@@ -218,7 +237,7 @@ export function Playground() {
 
   async function runVerifyCost() {
     setError(null);
-    setBusy("Timing single passes of the big model over 1 to 33 tokens…");
+    setBusy("Timing single forward passes of the large model over 1 to 33 tokens…");
     try {
       setVerifyCost(await measureVerifyCost(prompt));
     } catch (e) {
@@ -242,7 +261,7 @@ export function Playground() {
       let b: BaselineResult | null =
         shown && shown.source === "live" && shown.prompt === prompt ? shown.baseline : null;
       if (!b) {
-        setBusy("Sweep: running the big model alone first, for comparison…");
+        setBusy("Sweep: running the large model alone first, as the baseline…");
         resetLive();
         abortRef.current = new AbortController();
         setLiveStage("baseline");
@@ -276,6 +295,7 @@ export function Playground() {
 
   const proposedTotal = spec ? spec.rounds.reduce((n, r) => n + r.proposed, 0) : 0;
   const acceptedTotal = spec ? spec.rounds.reduce((n, r) => n + r.accepted, 0) : 0;
+  const draftShare = spec && spec.total_time_ms > 0 ? spec.draft_time_ms / spec.total_time_ms : null;
 
   /* ---------------- derived chart data ---------------- */
 
@@ -328,30 +348,25 @@ export function Playground() {
     return { measured, predicted, alpha, c };
   }, [sweep, sweepBaseline]);
 
-  const recordedDate = new Date(EXAMPLES.meta.recorded_at).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-
   return (
     <div className="page">
       <h1>Try it live</h1>
       <p className="lede">
-        Ask the AI a question. We answer it <strong>twice</strong>: once the normal way, where the
-        big model writes every token itself, and once with speculative decoding, where a small model
-        guesses ahead and the big model checks the guesses. Then you can watch the two race and step
-        through every single guess.
+        Each question is answered twice: once by the large model alone, producing one token per
+        forward pass, and once with speculative decoding, in which a small model proposes tokens and
+        the large model verifies them. The two runs can then be compared side by side and examined
+        round by round.
       </p>
       <p className="panel-note">
-        New here? Watch the 30-second cartoon on the <Link to="/">home page</Link> first. A{" "}
-        <em>token</em> is a word or a piece of a word; models write one token at a time.
+        If the idea is new to you, the animation on the <Link to="/">home page</Link> introduces it
+        in under a minute. A <em>token</em> is a word or part of a word; language models generate
+        text one token at a time.
       </p>
 
       {/* ---------------- step 1: question ---------------- */}
       <section className="panel step-panel">
         <h2>
-          <span className="step-num">1</span> Pick a question, or type your own
+          <span className="step-num">1</span> Choose a question or write your own
         </h2>
         <div className="preset-row">
           {PRESETS.map((p) => (
@@ -371,11 +386,11 @@ export function Playground() {
         </label>
 
         <details className="settings">
-          <summary>Settings (optional, the defaults are fine)</summary>
+          <summary>Settings (optional; the defaults are suitable for a first run)</summary>
           <div className="controls-grid">
             <label className="field">
               <span className="field-label">
-                Guesses per round, called K: <strong>{k}</strong>
+                Proposals per round, K = <strong>{k}</strong>
               </span>
               <input
                 type="range"
@@ -386,8 +401,9 @@ export function Playground() {
                 disabled={busy !== null}
               />
               <span className="field-hint">
-                How many tokens the small model guesses before the big model checks. More guesses can
-                save more passes, but more of them get thrown away, and guessing is not free.
+                The number of tokens the small model proposes before the large model verifies them.
+                A larger K can save more large-model passes, but more proposals are discarded, and
+                each proposal has a cost.
               </span>
             </label>
             <label className="field">
@@ -403,7 +419,7 @@ export function Playground() {
                 onChange={(e) => setMaxNewTokens(Number(e.target.value))}
                 disabled={busy !== null}
               />
-              <span className="field-hint">Shorter answers run faster. Longer ones give steadier timings.</span>
+              <span className="field-hint">Shorter answers finish sooner; longer answers give more stable timings.</span>
             </label>
           </div>
         </details>
@@ -416,7 +432,7 @@ export function Playground() {
         </h2>
         <div className="button-row">
           <button className="btn btn-primary btn-big" onClick={runComparison} disabled={busy !== null || !serverReady}>
-            ▶ Run both versions live
+            Run both versions live
           </button>
           {busy && (
             <button className="btn btn-ghost btn-small" onClick={stopRun}>
@@ -427,16 +443,16 @@ export function Playground() {
         {busy && <p className="busy busy-line">{busy}</p>}
         <p className={`server-line server-${server.kind}`}>
           <span className="status-dot" aria-hidden="true" />
-          {server.kind === "checking" && "Checking whether the live server is up…"}
+          {server.kind === "checking" && "Checking the status of the live server…"}
           {server.kind === "down" &&
-            "The live server is not reachable right now, so the Run button is off. You can still explore the recorded examples below."}
+            "The live server cannot be reached at the moment, so live runs are unavailable. The recorded examples below remain available."}
           {server.kind === "loading" &&
-            "The live server is still loading the two AI models. After a restart this can take a few minutes. Meanwhile, explore the recorded example below."}
+            "The live server is loading the two models, which can take a few minutes after a restart. The recorded examples below are available in the meantime."}
           {server.kind === "ready" &&
-            `The live server is ready, running on ${deviceName(server.health.device)}. ${
+            `The live server is ready and running on ${deviceName(server.health.device)}. ${
               server.health.device === "cpu"
-                ? "On a CPU one run can take up to a minute; shorten the answer length for a quicker look."
-                : "One run takes a few seconds."
+                ? "On a CPU a single run can take up to a minute; a shorter answer length gives a quicker result."
+                : "A single run takes a few seconds."
             }`}
         </p>
         {error && <p className="error-banner">{error}</p>}
@@ -447,12 +463,12 @@ export function Playground() {
         <section className="panel">
           <h2>Running now</h2>
           <p className="panel-note">
-            The text appears as the server produces it. When both parts finish, the race below
-            replays them side by side.
+            Text appears as the server produces it. When both runs have finished, they are replayed
+            side by side below.
           </p>
           <div className="live-grid">
             <LiveView
-              title="Normal way"
+              title="Large model alone"
               chunks={baseChunks}
               rounds={[]}
               running={liveStage === "baseline"}
@@ -478,33 +494,50 @@ export function Playground() {
         <>
           <div className={`source-banner source-${shown.source}`}>
             <span className="source-pill">{shown.source === "example" ? "Recorded example" : "Live result"}</span>
-            {shown.source === "example" ? (
+            {shown.source === "example" && shown.machine ? (
               <span>
-                Recorded on {recordedDate} on an 8 GB Apple M2 laptop ({EXAMPLES.meta.device}, {EXAMPLES.meta.dtype}),
-                with {EXAMPLES.meta.draft_model.split("/")[1]} guessing for {EXAMPLES.meta.target_model.split("/")[1]},
-                K = {EXAMPLES.meta.k}. Press <b>Run both versions live</b> to measure it yourself.
+                Recorded on {formatDate(shown.machine.recorded_at)} on an {shown.machine.label} (
+                {shown.machine.device}, {shown.machine.dtype}), with {shown.machine.draft_model.split("/")[1]} proposing
+                for {shown.machine.target_model.split("/")[1]}, K = {shown.machine.k}. Use{" "}
+                <b>Run both versions live</b> to repeat the measurement.
               </span>
             ) : (
               <span>Measured just now on the live server ({deviceName(shown.device)}).</span>
             )}
             <span className="source-prompt">Question: “{shown.prompt}”</span>
+            {shown.source === "example" && (
+              <span className="machine-switch" role="group" aria-label="Recorded on">
+                Recorded on:
+                {MACHINES.map((m) => (
+                  <button
+                    key={m.meta.id}
+                    className={m.meta.id === machineId ? "chip chip-active" : "chip"}
+                    onClick={() => pickMachine(m.meta.id)}
+                    disabled={busy !== null}
+                  >
+                    {m.meta.label}
+                  </button>
+                ))}
+              </span>
+            )}
           </div>
 
           {/* ---------------- level 1: race ---------------- */}
           <section className="panel level-panel">
-            <p className="level-tag">Level 1 · Watch</p>
-            <h2>The race</h2>
+            <p className="level-tag">Level 1 · Observe</p>
+            <h2>Both runs, side by side</h2>
             <p className="panel-note">
-              Both answers, replayed side by side at the speed they really ran. On the left, the big
-              model writes one token per pass. On the right, the big model checks the small model's
-              guesses, so text lands in bursts: each burst is one big-model pass.
+              The two answers are replayed together at the speed at which they were generated. On the
+              left, the large model produces one token per forward pass. On the right, the large
+              model verifies the small model's proposals, so text arrives in bursts; each burst
+              corresponds to one forward pass of the large model.
             </p>
             {baseline.timeline && spec.timeline ? (
               <RaceReplay
                 replayKey={shown.key}
                 normal={{
-                  title: "Normal way",
-                  subtitle: "big model only",
+                  title: "Large model alone",
+                  subtitle: "one token per forward pass",
                   timeline: baseline.timeline,
                   totalMs: baseline.total_time_ms,
                   passes: baseline.target_calls,
@@ -512,7 +545,7 @@ export function Playground() {
                 }}
                 speculative={{
                   title: "Speculative decoding",
-                  subtitle: `small model guesses ${spec.gamma} ahead, big model checks`,
+                  subtitle: `small model proposes ${spec.gamma} tokens, large model verifies`,
                   timeline: spec.timeline,
                   totalMs: spec.total_time_ms,
                   passes: spec.target_calls,
@@ -520,7 +553,7 @@ export function Playground() {
                 }}
               />
             ) : (
-              <p className="panel-note">This result has no timing data for a replay. Run it again live.</p>
+              <p className="panel-note">This result contains no timing data for a replay. Run it again live.</p>
             )}
 
             {measuredSpeedup !== null && passReduction !== null && (
@@ -528,76 +561,103 @@ export function Playground() {
                 <div className="verdict-big">
                   {measuredSpeedup >= 1.02 ? (
                     <>
-                      Speculative decoding was <b>{formatNumber(measuredSpeedup)}× faster</b> this time.
+                      In this run, speculative decoding was <b>{formatNumber(measuredSpeedup)}× faster</b>.
                     </>
                   ) : measuredSpeedup > 0.98 ? (
-                    <>Speculative decoding took about the same time as the normal way this time.</>
+                    <>In this run, speculative decoding took about as long as the large model alone.</>
                   ) : (
                     <>
-                      Speculative decoding was <b>slower</b> this time ({formatNumber(1 / measuredSpeedup)}× the time).
+                      In this run, speculative decoding was <b>slower</b>, taking {formatNumber(1 / measuredSpeedup)}× as
+                      long.
                     </>
                   )}
                 </div>
                 <ul className="verdict-facts">
                   <li>
-                    <b>Time:</b> normal way {(baseline.total_time_ms / 1000).toFixed(2)} s, speculative{" "}
-                    {(spec.total_time_ms / 1000).toFixed(2)} s.
+                    <b>Wall-clock time:</b> {(baseline.total_time_ms / 1000).toFixed(2)} s for the large model
+                    alone, {(spec.total_time_ms / 1000).toFixed(2)} s with speculative decoding.
                   </li>
                   <li>
-                    <b>Big-model passes:</b> {baseline.target_calls} the normal way, only {spec.target_calls} with
-                    guessing ({formatNumber(passReduction)}× fewer).
+                    <b>Large-model forward passes:</b> {baseline.target_calls} without speculation and{" "}
+                    {spec.target_calls} with it, a {formatNumber(passReduction)}× reduction.
                   </li>
                   <li>
-                    <b>Same answer?</b>{" "}
+                    <b>Output:</b>{" "}
                     {outputsMatch ? (
-                      <>Yes, identical word for word. Guessing changes the speed, never the answer.</>
+                      <>identical, token for token. Speculation changes the cost of generation, not its result.</>
                     ) : (
                       <>
-                        Almost. The two answers split at one point where the big model was virtually tied
-                        between two tokens, and tiny rounding differences in 16-bit arithmetic picked a
-                        different one. The method itself is exact; see Theory section 4.
+                        the two texts diverge at one position where the large model's two highest-scoring
+                        tokens were within one 16-bit rounding step of each other, so the two runs resolved
+                        the tie differently. The method is exact in exact arithmetic; see Theory section 4.
                       </>
                     )}
                   </li>
                 </ul>
-                <p className="verdict-why">
-                  <b>Why is the speedup smaller than {formatNumber(passReduction)}×?</b> Fewer big-model
-                  passes is not the same as less time. Two things eat into the saving: the small model's
-                  guessing takes time too, and checking {spec.gamma} guesses in one pass costs a bit more
-                  than writing a single token.{" "}
-                  {measuredSpeedup < 1
-                    ? "On this machine those costs were larger than the time saved. That is common on laptops, where the small model is not much cheaper than the big one. On a server GPU, where the big model is much bigger than the small one, the same idea usually wins."
-                    : "Here the saving was larger than those costs, so it paid off."}{" "}
-                  Level 3 below measures each of these costs.
-                </p>
+                <div className="verdict-why">
+                  <p>
+                    <b>
+                      Why the time saving is smaller than the {formatNumber(passReduction)}× reduction in
+                      passes.
+                    </b>{" "}
+                    The pass count omits two costs, both measured in this run:
+                  </p>
+                  <ol>
+                    <li>
+                      <b>Drafting.</b> Each proposed token costs ĉ = {spec.c_hat !== null ? formatNumber(spec.c_hat, 2) : "–"}{" "}
+                      of a large-model step on this machine. The run proposed {proposedTotal} tokens, and
+                      drafting took {(spec.draft_time_ms / 1000).toFixed(2)} s
+                      {draftShare !== null ? `, ${Math.round(draftShare * 100)}% of the total` : ""}.
+                    </li>
+                    <li>
+                      <b>Verification.</b> One pass that checks {spec.gamma + 1} tokens took{" "}
+                      {verifyRatio !== null ? `${formatNumber(verifyRatio)}×` : "an unknown multiple of"} the time of
+                      an ordinary single-token step.
+                    </li>
+                  </ol>
+                  <p>
+                    {verifyRatio !== null && spec.c_hat !== null
+                      ? verifyRatio < 1.15 && spec.c_hat > 0.6
+                        ? "Here verification was close to free, so drafting is the limiting cost: the small model is nearly as slow per step as the large one. At these model sizes a step is dominated by fixed per-step overheads rather than by reading the weights, and those overheads are similar for both models."
+                        : verifyRatio >= 1.15 && spec.c_hat <= 0.6
+                          ? "Here drafting was comparatively cheap, but verification was not free: scoring several tokens in one pass took noticeably longer than scoring one, so part of the saving was lost at the verification step."
+                          : "Both costs contributed to reducing the saving in this run."
+                      : ""}{" "}
+                    Speculative decoding pays off when a draft step is much cheaper than a target step,
+                    which generally requires a larger gap in model size than 0.5B versus 1.5B. Comparing
+                    the two recorded machines above shows that the limiting cost differs between them.
+                    Level 3 reports each quantity in detail.
+                  </p>
+                </div>
               </div>
             )}
           </section>
 
           {/* ---------------- level 2: step through ---------------- */}
           <section className="panel level-panel">
-            <p className="level-tag">Level 2 · Look closer</p>
-            <h2>Every guess, round by round</h2>
+            <p className="level-tag">Level 2 · Examine</p>
+            <h2>Each proposal, round by round</h2>
             <p className="panel-note">
-              A <em>round</em> is one cycle of "small model guesses, big model checks". Step through
-              them to see exactly which guesses were kept and which were thrown away.
+              A <em>round</em> consists of one set of proposals from the small model followed by one
+              verification pass of the large model. Stepping through the rounds shows which proposals
+              were accepted and which were discarded.
             </p>
             <StatRow>
               <StatTile
-                label="Guesses kept"
+                label="Proposals accepted"
                 value={formatPercent(proposedTotal > 0 ? acceptedTotal / proposedTotal : null)}
-                detail={`${acceptedTotal} of ${proposedTotal} guessed tokens were right`}
+                detail={`${acceptedTotal} of ${proposedTotal} proposed tokens`}
               />
               <StatTile
-                label="Tokens per big-model pass"
+                label="Tokens per large-model pass"
                 value={formatNumber(spec.tokens_generated / Math.max(spec.target_calls, 1))}
-                detail="the normal way is always exactly 1"
+                detail="exactly 1 without speculation"
                 emphasis
               />
               <StatTile
-                label="Big-model passes"
+                label="Large-model passes"
                 value={`${spec.target_calls} instead of ${baseline.target_calls}`}
-                detail="each pass is the slow, expensive step"
+                detail="the expensive step in generation"
               />
             </StatRow>
             <RoundStepper rounds={spec.rounds} resetKey={shown.key} />
@@ -608,12 +668,12 @@ export function Playground() {
       {/* ---------------- level 3: researcher ---------------- */}
       <details className="panel level-panel researcher">
         <summary>
-          <span className="level-tag">Level 3 · Measure like a researcher (optional)</span>
-          <span className="researcher-title">The numbers behind the theory</span>
+          <span className="level-tag">Level 3 · Measure (optional)</span>
+          <span className="researcher-title">The quantities behind the speedup model</span>
           <span className="panel-note">
-            Acceptance rate α̂ and cost ratio ĉ, the cost of one checking pass, a statistical test of
-            the formula's main assumption, and a sweep over K compared against the formula. Uses the
-            ideas from the <Link to="/theory">Theory</Link> page.
+            The acceptance rate α̂ and cost ratio ĉ, the cost of a verification pass, a statistical
+            test of the model's independence assumption, and a sweep over K compared with the
+            closed-form prediction. These build on the <Link to="/theory">Theory</Link> page.
           </span>
         </summary>
 
@@ -626,7 +686,7 @@ export function Playground() {
           </button>
         </div>
         {!serverReady && (
-          <p className="panel-note">These two buttons need the live server. The panels below use the result shown above.</p>
+          <p className="panel-note">These two measurements require the live server. The panels below use the result shown above.</p>
         )}
 
         {/* ---------------- headline numbers ---------------- */}
@@ -653,7 +713,7 @@ export function Playground() {
               <StatTile
                 label="Draft/target cost ĉ"
                 value={spec.c_hat !== null ? formatNumber(spec.c_hat, 3) : "–"}
-                detail="time of one small-model guess ÷ one big-model pass, measured"
+                detail="time of one draft step ÷ one target step, measured"
               />
               <StatTile
                 label="Verify pass ÷ baseline step"
@@ -663,8 +723,8 @@ export function Playground() {
             </StatRow>
             <p className="panel-note">
               α̂ is the maximum-likelihood estimate (accepted ÷ (accepted + rounds that ended in a
-              rejection)), which is higher than the "guesses kept" share above because guesses after a
-              rejection are never checked. See Theory section 5.
+              rejection)). It exceeds the share of proposals accepted, shown in level 2, because
+              proposals after a rejection are never evaluated. See Theory section 5.
             </p>
           </section>
         )}
@@ -923,10 +983,10 @@ export function Playground() {
 
       <div className="page-cta next-steps">
         <Link className="btn btn-primary" to="/use">
-          Use it in your own code →
+          Using speculative decoding in practice
         </Link>
         <Link className="btn btn-ghost" to="/theory">
-          Understand the math
+          The theory
         </Link>
       </div>
     </div>

@@ -73,7 +73,7 @@ export function Lab() {
             <strong>Watch speculation (15 min).</strong> In the{" "}
             <Link to="/playground">Try it live</Link> page, watch the recorded race (level 1) and
             step through a few rounds (level 2), then press <em>Run both versions live</em> at K = 4
-            if a server is available. Record big-model passes and wall-clock speedup. Question: the
+            if a server is available. Record large-model passes and wall-clock speedup. Question: the
             target ran several times fewer passes; why is the speedup smaller than that ratio?
           </li>
           <li>

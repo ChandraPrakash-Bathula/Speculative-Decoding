@@ -67,7 +67,7 @@ export function Theory() {
         <p>
           grows with the number of positions scored in one pass, while the bytes do not. A device
           whose peak compute is <Tex>{"F"}</Tex> FLOP/s and memory bandwidth <Tex>{"B"}</Tex>{" "}
-          bytes/s stays memory-bound until intensity reaches its ridge point{" "}
+          bytes/s stays memory-bound until intensity reaches its ridge point (Williams et al., 2009),{" "}
           <Tex>{"F/B"}</Tex>. Below that point, adding positions adds arithmetic that the
           hardware was going to sit idle for anyway, and the pass takes about as long as reading
           the weights.
@@ -148,7 +148,7 @@ export function Theory() {
             </Tex>
             If instead all <Tex>{"\\gamma"}</Tex> drafts are accepted, the verification pass has
             already produced <Tex>{"p(\\cdot \\mid x_{<t+\\gamma})"}</Tex>, so one extra token is
-            sampled from it for free.
+            sampled from it at no additional cost.
           </li>
         </ol>
         <p className="callout">
@@ -361,7 +361,7 @@ export function Theory() {
             backbone.
           </dd>
 
-          <dt>EAGLE / EAGLE-2 / EAGLE-3 (Li et al., 2024, 2025)</dt>
+          <dt>EAGLE, EAGLE-2 and EAGLE-3 (Li et al., 2024a, 2024b, 2025)</dt>
           <dd>
             Drafts at the <em>feature</em> level: a single small layer predicts the target's own
             next hidden state from its current one plus the token just chosen, and the target's
@@ -377,14 +377,14 @@ export function Theory() {
             target-side parallel work. Attractive when no aligned small model exists.
           </dd>
 
-          <dt>Self-speculative decoding (Zhang et al., 2023)</dt>
+          <dt>Self-speculative decoding (Zhang et al., 2024)</dt>
           <dd>
             The target model drafts for itself by skipping a subset of its own layers, so there is
             no second checkpoint to load, serve, or keep aligned, at the cost of a draft whose
             quality you cannot tune independently.
           </dd>
 
-          <dt>SpecInfer and tree-based verification (Miao et al., 2023)</dt>
+          <dt>SpecInfer and tree-based verification (Miao et al., 2024)</dt>
           <dd>
             Proposes a <em>tree</em> of candidate continuations rather than one chain, so a single
             verification pass can rescue a round that a linear draft would have lost at position 1.
@@ -437,47 +437,74 @@ export function Theory() {
 
       <section className="refs">
         <h2>References</h2>
-        <ol>
+        <ul className="apa">
           <li>
-            Leviathan, Kalman &amp; Matias. <em>Fast Inference from Transformers via Speculative
-            Decoding.</em> ICML 2023.
+            Cai, T., Li, Y., Geng, Z., Peng, H., Lee, J. D., Chen, D., &amp; Dao, T. (2024). Medusa:
+            Simple LLM inference acceleration framework with multiple decoding heads.{" "}
+            <em>Proceedings of Machine Learning Research, 235</em>, 5209–5235.
+            https://proceedings.mlr.press/v235/cai24b.html
           </li>
           <li>
-            Chen et al. <em>Accelerating Large Language Model Decoding with Speculative Sampling.</em>{" "}
-            2023.
+            Chen, C., Borgeaud, S., Irving, G., Lespiau, J.-B., Sifre, L., &amp; Jumper, J. (2023).{" "}
+            <em>Accelerating large language model decoding with speculative sampling</em>{" "}
+            (arXiv:2302.01318). arXiv. https://doi.org/10.48550/arXiv.2302.01318
           </li>
           <li>
-            Miao et al. <em>SpecInfer: Accelerating Generative LLM Serving with Tree-based
-            Speculative Inference and Verification.</em> 2023.
+            Fu, Y., Bailis, P., Stoica, I., &amp; Zhang, H. (2024). Break the sequential dependency of
+            LLM inference using lookahead decoding.{" "}
+            <em>Proceedings of Machine Learning Research, 235</em>, 14060–14079.
+            https://proceedings.mlr.press/v235/fu24a.html
           </li>
           <li>
-            Zhang et al. <em>Draft &amp; Verify: Lossless Large Language Model Acceleration via
-            Self-Speculative Decoding.</em> 2023.
+            Leviathan, Y., Kalman, M., &amp; Matias, Y. (2023). Fast inference from transformers via
+            speculative decoding. <em>Proceedings of Machine Learning Research, 202</em>,
+            19274–19286. https://proceedings.mlr.press/v202/leviathan23a.html
           </li>
           <li>
-            Cai et al. <em>Medusa: Simple LLM Inference Acceleration Framework with Multiple
-            Decoding Heads.</em> 2024.
+            Li, Y., Wei, F., Zhang, C., &amp; Zhang, H. (2024a). EAGLE: Speculative sampling requires
+            rethinking feature uncertainty. <em>Proceedings of Machine Learning Research, 235</em>,
+            28935–28948. https://proceedings.mlr.press/v235/li24bt.html
           </li>
           <li>
-            Li et al. <em>EAGLE: Speculative Sampling Requires Rethinking Feature Uncertainty</em>{" "}
-            and <em>EAGLE-2: Faster Inference with Dynamic Draft Trees.</em> 2024.
+            Li, Y., Wei, F., Zhang, C., &amp; Zhang, H. (2024b). EAGLE-2: Faster inference of language
+            models with dynamic draft trees. In Y. Al-Onaizan, M. Bansal, &amp; Y.-N. Chen (Eds.),{" "}
+            <em>Proceedings of the 2024 Conference on Empirical Methods in Natural Language
+            Processing</em> (pp. 7421–7432). Association for Computational Linguistics.
+            https://doi.org/10.18653/v1/2024.emnlp-main.422
           </li>
           <li>
-            Li et al. <em>EAGLE-3: Scaling up Inference Acceleration of Large Language Models via
-            Training-Time Test.</em> 2025.
+            Li, Y., Wei, F., Zhang, C., &amp; Zhang, H. (2025). EAGLE-3: Scaling up inference
+            acceleration of large language models via training-time test.{" "}
+            <em>Advances in Neural Information Processing Systems, 38</em>.
+            https://proceedings.neurips.cc/paper_files/paper/2025/hash/c7b5a35ea98b62512a869c19ea7b03cb-Abstract-Conference.html
           </li>
           <li>
-            Fu et al. <em>Break the Sequential Dependency of LLM Inference Using Lookahead
-            Decoding.</em> 2024.
+            Liu, X., Hu, L., Bailis, P., Cheung, A., Deng, Z., Stoica, I., &amp; Zhang, H. (2024).
+            Online speculative decoding. <em>Proceedings of Machine Learning Research, 235</em>,
+            31131–31146. https://proceedings.mlr.press/v235/liu24y.html
           </li>
           <li>
-            Liu et al. <em>Online Speculative Decoding.</em> 2024.
+            Miao, X., Oliaro, G., Zhang, Z., Cheng, X., Wang, Z., Zhang, Z., Wong, R. Y. Y., Zhu, A.,
+            Yang, L., Shi, X., Shi, C., Chen, Z., Arfeen, D., Abhyankar, R., &amp; Jia, Z. (2024).
+            SpecInfer: Accelerating large language model serving with tree-based speculative
+            inference and verification. In <em>Proceedings of the 29th ACM International Conference
+            on Architectural Support for Programming Languages and Operating Systems, Volume 3</em>{" "}
+            (pp. 932–949). Association for Computing Machinery. https://doi.org/10.1145/3620666.3651335
           </li>
           <li>
-            Williams, Waterman &amp; Patterson. <em>Roofline: An Insightful Visual Performance
-            Model for Multicore Architectures.</em> CACM 2009.
+            Williams, S., Waterman, A., &amp; Patterson, D. (2009). Roofline: An insightful visual
+            performance model for multicore architectures. <em>Communications of the ACM, 52</em>(4),
+            65–76. https://doi.org/10.1145/1498765.1498785
           </li>
-        </ol>
+          <li>
+            Zhang, J., Wang, J., Li, H., Shou, L., Chen, K., Chen, G., &amp; Mehrotra, S. (2024). Draft
+            &amp; verify: Lossless large language model acceleration via self-speculative decoding. In
+            L.-W. Ku, A. Martins, &amp; V. Srikumar (Eds.),{" "}
+            <em>Proceedings of the 62nd Annual Meeting of the Association for Computational
+            Linguistics (Volume 1: Long Papers)</em> (pp. 11263–11282). Association for Computational
+            Linguistics. https://doi.org/10.18653/v1/2024.acl-long.607
+          </li>
+        </ul>
       </section>
 
       <div className="page-cta">

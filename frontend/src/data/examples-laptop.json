@@ -9,7 +9,10 @@
   "draft_model": "Qwen/Qwen2.5-0.5B-Instruct",
   "target_model": "Qwen/Qwen2.5-1.5B-Instruct",
   "k": 4,
-  "max_new_tokens": 64
+  "max_new_tokens": 64,
+  "id": "laptop",
+  "label": "Apple M2 laptop, 8 GB unified memory",
+  "source": "local"
  },
  "examples": [
   {

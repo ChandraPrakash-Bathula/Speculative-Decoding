@@ -38,8 +38,8 @@ export function RoundStepper({ rounds, resetKey }: RoundStepperProps) {
   if (!rounds[0].draft_tokens) {
     return (
       <p className="panel-note">
-        This result came from an older server that only reported how many guesses were kept, not
-        the guesses themselves. Run it again live to see every word.
+        This result was produced by an earlier server version that reported only the number of
+        accepted proposals, not the proposals themselves. A new live run will show each token.
       </p>
     );
   }
@@ -58,8 +58,8 @@ export function RoundStepper({ rounds, resetKey }: RoundStepperProps) {
       {/* -------- the answer, built from every round so far -------- */}
       <div className="stepper-answer">
         <div className="stepper-answer-head">
-          <strong>The answer so far</strong>
-          <span>click any word to jump to the round that wrote it</span>
+          <strong>Output so far</strong>
+          <span>select any part of the text to show the round that produced it</span>
         </div>
         <p className="stepper-text">
           {rounds.slice(0, idx + 1).map((r, ri) => (
@@ -92,14 +92,14 @@ export function RoundStepper({ rounds, resetKey }: RoundStepperProps) {
 
         {round.proposed === 0 ? (
           <p>
-            The small model made no guesses this round (the answer was about to reach its length
-            limit), so the big model simply wrote one token itself:{" "}
+            The small model made no proposals in this round because the output was about to reach its
+            length limit, so the large model generated one token on its own:{" "}
             <span className="tchip tchip-big">{showToken(target)}</span>
           </p>
         ) : (
           <ol className="stepper-steps">
             <li>
-              <span className="stepper-step-title">The small model guesses {round.proposed} tokens, one after another.</span>
+              <span className="stepper-step-title">The small model proposes {round.proposed} tokens, one after another.</span>
               <span className="tchip-row">
                 {guesses.map((g, i) => (
                   <span key={i} className="tchip tchip-guess">
@@ -110,27 +110,27 @@ export function RoundStepper({ rounds, resetKey }: RoundStepperProps) {
             </li>
             <li>
               <span className="stepper-step-title">
-                The big model reads all {round.proposed} guesses in <em>one</em> pass and checks each against what it
-                would have written itself.
+                The large model scores all {round.proposed} proposals in a <em>single</em> forward pass and compares
+                each with the token it would have chosen itself.
               </span>
               <span className="tchip-row">
                 {guesses.map((g, i) => {
                   if (i < round.accepted) {
                     return (
-                      <span key={i} className="tchip tchip-kept" title="the big model would have written this too">
+                      <span key={i} className="tchip tchip-kept" title="matches the large model's own choice">
                         {showToken(g)} <b>✓</b>
                       </span>
                     );
                   }
                   if (i === round.accepted) {
                     return (
-                      <span key={i} className="tchip tchip-wrong" title="the big model would have written something else">
+                      <span key={i} className="tchip tchip-wrong" title="differs from the large model's own choice">
                         {showToken(g)} <b>✗</b>
                       </span>
                     );
                   }
                   return (
-                    <span key={i} className="tchip tchip-skipped" title="comes after a wrong guess, so it is thrown away">
+                    <span key={i} className="tchip tchip-skipped" title="follows a rejected proposal, so it is discarded without evaluation">
                       {showToken(g)}
                     </span>
                   );
@@ -138,33 +138,34 @@ export function RoundStepper({ rounds, resetKey }: RoundStepperProps) {
               </span>
               <span className="stepper-why">
                 {allKept
-                  ? "Every guess matched."
+                  ? "All proposals matched."
                   : round.accepted === 0
-                    ? `The very first guess, "${showToken(guesses[0])}", was not what the big model would write. Everything after it is thrown away, because those guesses were built on a wrong word.`
-                    : `The first ${round.accepted} ${round.accepted === 1 ? "guess matches" : "guesses match"}. "${showToken(guesses[round.accepted])}" does not, so it and everything after it are thrown away.`}
+                    ? `The first proposal, "${showToken(guesses[0])}", differs from the large model's choice. The remaining proposals are discarded, because each was conditioned on that rejected token.`
+                    : `The first ${round.accepted} ${round.accepted === 1 ? "proposal matches" : "proposals match"}. "${showToken(guesses[round.accepted])}" does not, so it and every later proposal are discarded.`}
               </span>
             </li>
             <li>
               <span className="stepper-step-title">
                 {allKept
-                  ? "Since all guesses were right, the same pass also gives the big model's next token for free:"
-                  : "The big model writes the correct token itself, from that same pass:"}
+                  ? "Because every proposal was accepted, the same pass also yields the large model's next token at no extra cost:"
+                  : "The large model supplies the correct token from the same pass:"}
               </span>
               <span className="tchip-row">
                 <span className="tchip tchip-big">{showToken(target)}</span>
-                {target === END_TOKEN && <span className="stepper-why">The big model decided the answer ends here.</span>}
+                {target === END_TOKEN && <span className="stepper-why">The large model ended the output at this point.</span>}
               </span>
             </li>
           </ol>
         )}
 
         <p className="stepper-result">
-          <b>This round:</b> {round.accepted} kept {round.accepted === 1 ? "guess" : "guesses"} + 1 token from the big
-          model = <b>{round.accepted + 1} tokens</b> for <b>one</b> big-model pass. The normal way gives exactly 1.
+          <b>This round:</b> {round.accepted} accepted {round.accepted === 1 ? "proposal" : "proposals"} + 1 token from the
+          large model = <b>{round.accepted + 1} tokens</b> from <b>one</b> large-model pass, compared with exactly 1 without
+          speculation.
         </p>
         <p className="stepper-total">
-          <b>So far:</b> {tokensSoFar} tokens using {passesSoFar} big-model {passesSoFar === 1 ? "pass" : "passes"}.
-          Writing them the normal way would have taken {tokensSoFar} passes.
+          <b>Cumulative:</b> {tokensSoFar} tokens from {passesSoFar} large-model {passesSoFar === 1 ? "pass" : "passes"}.
+          Generating them without speculation would have required {tokensSoFar} passes.
         </p>
       </div>
 
@@ -195,15 +196,15 @@ export function RoundStepper({ rounds, resetKey }: RoundStepperProps) {
       <ul className="chart-legend">
         <li>
           <span className="legend-swatch sw-kept" aria-hidden="true" />
-          guessed by the small model and kept
+          proposed by the small model and accepted
         </li>
         <li>
           <span className="legend-swatch sw-big" aria-hidden="true" />
-          written by the big model itself
+          generated by the large model
         </li>
         <li>
           <span className="legend-swatch sw-wrong" aria-hidden="true" />
-          wrong guess, thrown away
+          rejected or discarded proposal
         </li>
       </ul>
     </div>

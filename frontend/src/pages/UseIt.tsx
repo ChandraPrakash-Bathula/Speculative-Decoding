@@ -4,31 +4,31 @@ import { CodeBlock } from "../components/CodeBlock";
 const TRANSFORMERS_CODE = `# pip install torch transformers
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-# The big model: the one whose answers you want.
-big = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-1.5B-Instruct")
-# The small model: does the guessing. Must use the same tokenizer as the big one.
-small = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct")
+# Target model: the model whose output is wanted.
+target = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-1.5B-Instruct")
+# Draft model: must share the target's tokenizer.
+draft = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct")
 tokenizer = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-1.5B-Instruct")
 
 inputs = tokenizer("Explain what a hash map is.", return_tensors="pt")
 
-# The only change from normal generation is assistant_model=small.
-output = big.generate(**inputs, assistant_model=small, max_new_tokens=64)
+# The only change from ordinary generation is the assistant_model argument.
+output = target.generate(**inputs, assistant_model=draft, max_new_tokens=64)
 print(tokenizer.decode(output[0], skip_special_tokens=True))`;
 
-const PROMPT_LOOKUP_CODE = `# No small model at all: guess by copying from the prompt itself.
-# Works well when the answer repeats parts of the input
-# (summaries, editing code, answering questions about a document).
-output = big.generate(**inputs, prompt_lookup_num_tokens=10, max_new_tokens=64)`;
+const PROMPT_LOOKUP_CODE = `# No draft model: candidate tokens are copied from n-grams in the prompt.
+# Most effective when the output repeats the input, as in summarisation,
+# code editing, or question answering over a document.
+output = target.generate(**inputs, prompt_lookup_num_tokens=10, max_new_tokens=64)`;
 
-const VLLM_CODE = `# pip install vllm   (needs an NVIDIA GPU)
+const VLLM_CODE = `# pip install vllm   (requires a supported GPU)
 from vllm import LLM, SamplingParams
 
 llm = LLM(
-    model="Qwen/Qwen2.5-1.5B-Instruct",          # big model
+    model="Qwen/Qwen2.5-1.5B-Instruct",            # target model
     speculative_config={
-        "model": "Qwen/Qwen2.5-0.5B-Instruct",   # small model
-        "num_speculative_tokens": 4,             # K: guesses per round
+        "model": "Qwen/Qwen2.5-0.5B-Instruct",     # draft model
+        "num_speculative_tokens": 4,               # K, proposals per round
     },
 )
 out = llm.generate(["Explain what a hash map is."], SamplingParams(max_tokens=64))
@@ -37,7 +37,7 @@ print(out[0].outputs[0].text)`;
 const VLLM_SERVE_CODE = `vllm serve Qwen/Qwen2.5-1.5B-Instruct \\
   --speculative-config '{"model": "Qwen/Qwen2.5-0.5B-Instruct", "num_speculative_tokens": 4}'`;
 
-const LLAMACPP_CODE = `# big model with -m, small model with -md (both GGUF files, same tokenizer)
+const LLAMACPP_CODE = `# target model with -m, draft model with -md (GGUF files sharing a tokenizer)
 llama-server -m qwen2.5-1.5b-instruct-q8_0.gguf \\
              -md qwen2.5-0.5b-instruct-q8_0.gguf \\
              --draft-max 8 --draft-min 1`;
@@ -45,143 +45,188 @@ llama-server -m qwen2.5-1.5b-instruct-q8_0.gguf \\
 export function UseIt() {
   return (
     <div className="page page-prose">
-      <h1>Use it yourself</h1>
+      <h1>Using speculative decoding in practice</h1>
       <p className="lede">
-        Speculative decoding is already built into the popular tools. You do not implement anything:
-        you pick a small model and switch it on. This page shows how, and how to tell whether it
-        will actually make <em>your</em> setup faster.
+        Speculative decoding is built into the widely used inference libraries, so applying it
+        requires no implementation: one chooses a draft model and enables the feature. This page
+        shows the configuration for three common tools and sets out how to judge whether it will
+        reduce latency in a particular setting.
       </p>
 
       <section>
-        <h2>The 3 things you need</h2>
+        <h2>Requirements</h2>
         <ol className="algo">
           <li>
-            <strong>A big model</strong>: the one whose answers you want. Its answers do not change
-            at all.
+            <strong>A target model</strong>, the model whose output is wanted. Its output is not
+            affected.
           </li>
           <li>
-            <strong>A small model from the same family</strong>: it must split text into tokens the
-            same way (the same <em>tokenizer</em>), or its guesses cannot be checked. In practice
-            this means a smaller size of the same model, for example Qwen2.5-0.5B for Qwen2.5-7B, or
-            Llama-3.2-1B for Llama-3.1-8B.
+            <strong>A draft model that shares the target's tokenizer.</strong> Proposals can only be
+            verified if both models segment text into the same tokens. In practice the draft is a
+            smaller member of the same model family, for example Qwen2.5-0.5B for Qwen2.5-7B, or
+            Llama 3.2 1B for Llama 3.1 8B.
           </li>
           <li>
-            <strong>One setting turned on</strong>, shown below for each tool.
+            <strong>One configuration option</strong>, shown below for each tool.
           </li>
         </ol>
       </section>
 
       <section>
-        <h2>In Python with Hugging Face Transformers</h2>
+        <h2>Hugging Face Transformers</h2>
         <p>
-          This is exactly what this website runs. The only difference from normal generation is one
-          argument, <code>assistant_model</code>.
+          This is the code path used throughout this site (Wolf et al., 2020). The only change from
+          ordinary generation is the <code>assistant_model</code> argument.
         </p>
         <CodeBlock label="Python · Transformers" code={TRANSFORMERS_CODE} />
         <p>
-          <strong>Do not have a small model?</strong> Transformers can also guess by copying
-          stretches of the prompt, called <em>prompt lookup decoding</em>. It needs no second model
-          and helps most when the answer reuses the input.
+          When no suitable draft model is available, Transformers also supports{" "}
+          <em>prompt lookup decoding</em> (Saxena, 2023), which proposes tokens by matching n-grams
+          already present in the prompt. It requires no second model and is most effective when the
+          output reuses the input.
         </p>
-        <CodeBlock label="Python · Transformers, no small model" code={PROMPT_LOOKUP_CODE} />
+        <CodeBlock label="Python · Transformers, without a draft model" code={PROMPT_LOOKUP_CODE} />
       </section>
 
       <section>
-        <h2>On a GPU server with vLLM</h2>
+        <h2>vLLM</h2>
         <p>
-          vLLM is a popular engine for serving models to many users. It takes the small model and K
-          through <code>speculative_config</code>.
+          vLLM is a serving engine designed for high-throughput inference (Kwon et al., 2023). The
+          draft model and K are passed through <code>speculative_config</code>.
         </p>
         <CodeBlock label="Python · vLLM" code={VLLM_CODE} />
         <CodeBlock label="Command line · vLLM OpenAI-compatible server" code={VLLM_SERVE_CODE} />
       </section>
 
       <section>
-        <h2>On a laptop with llama.cpp</h2>
+        <h2>llama.cpp</h2>
         <p>
-          llama.cpp runs models on ordinary computers. Give it the small model with <code>-md</code>.
+          llama.cpp runs quantised models on commodity hardware (ggml-org, 2023). The draft model is
+          supplied with <code>-md</code>.
         </p>
         <CodeBlock label="Command line · llama.cpp" code={LLAMACPP_CODE} />
         <p className="panel-note">
-          These tools rename options between versions (newer llama.cpp builds also accept{" "}
-          <code>--spec-draft-n-max</code>, for example). If a flag is rejected, check{" "}
-          <code>--help</code> for your installed version.
+          Option names change between releases of these tools; recent llama.cpp builds, for example,
+          also accept <code>--spec-draft-n-max</code>. If an option is rejected, consult{" "}
+          <code>--help</code> for the installed version.
         </p>
       </section>
 
       <section>
-        <h2>Will it make my setup faster? A checklist</h2>
+        <h2>When it is likely to help</h2>
         <div className="checklist-grid">
           <div className="checklist checklist-good">
-            <h3>Likely to help</h3>
+            <h3>Conditions that favour speculation</h3>
             <ul>
-              <li>One user or a few at a time (a chatbot, a coding assistant, a local app).</li>
+              <li>Small batch sizes, such as a single interactive user or a local application.</li>
               <li>
-                The small model is <strong>much</strong> smaller: 5 to 20 times fewer parameters than
-                the big one.
+                A draft model that is much cheaper per step than the target, typically with 5 to 20
+                times fewer parameters.
               </li>
               <li>
-                Predictable text: code, structured answers, summaries, anything that repeats the
+                Predictable output, such as code, structured responses, or text that repeats the
                 prompt.
               </li>
-              <li>A GPU, where the big model spends most of each pass waiting on memory.</li>
+              <li>A target model large enough that each pass is limited by memory bandwidth.</li>
             </ul>
           </div>
           <div className="checklist checklist-bad">
-            <h3>Likely not to help</h3>
+            <h3>Conditions that work against it</h3>
             <ul>
               <li>
-                Many users at once (big batches). The GPU is already busy, so checking extra guesses
+                Large batches, where the hardware is already compute-bound and verifying extra tokens
                 is no longer nearly free.
               </li>
               <li>
-                Small models on a laptop, like the pair on this website. The small model is not cheap
-                enough compared with the big one, so guessing can cost more than it saves.
+                Draft and target models close in size. The pair used on this site (0.5B and 1.5B)
+                did not produce a consistent speedup on either an Apple M2 laptop or an NVIDIA T4
+                GPU, because a draft step cost between a quarter and nearly all of a target step.
               </li>
-              <li>Very creative or random text, where the small model guesses wrong most of the time.</li>
-              <li>A small model with a different tokenizer from the big one.</li>
+              <li>Highly varied or creative text, where most proposals are rejected.</li>
+              <li>A draft model with a different tokenizer from the target.</li>
             </ul>
           </div>
         </div>
       </section>
 
       <section>
-        <h2>Choosing K, the number of guesses per round</h2>
+        <h2>Choosing K</h2>
         <ul>
           <li>
-            <strong>Start with K = 3 to 5.</strong> That is where most setups land.
+            <strong>Begin with K between 3 and 5.</strong> Most configurations reach their best
+            speedup in this range.
           </li>
           <li>
-            <strong>Raise K</strong> if most guesses are being kept (you see long green runs in the
-            Playground's round-by-round view).
+            <strong>Increase K</strong> when most proposals are accepted, visible in the Playground as
+            long runs of accepted tokens.
           </li>
           <li>
-            <strong>Lower K</strong> if most rounds stop at the first or second guess. Extra guesses
-            just get thrown away and cost time.
+            <strong>Decrease K</strong> when most rounds end at the first or second proposal; further
+            proposals are discarded and add cost.
           </li>
           <li>
-            <strong>Always measure.</strong> The best K depends on your models, your text and your
-            hardware. The Playground's level 3 has a K sweep that finds it for you.
+            <strong>Measure on the target configuration.</strong> The best K depends on the models,
+            the text and the hardware. Level 3 of the Playground includes a sweep over K.
           </li>
         </ul>
       </section>
 
       <section>
-        <h2>One promise that always holds</h2>
+        <h2>The guarantee</h2>
         <p className="callout">
-          Whatever small model and K you pick, the big model's answers do not change. A bad small
-          model only makes things slower, never wrong. With greedy decoding the text is identical
-          word for word; with sampling, the answers follow exactly the same probabilities. The{" "}
-          <Link to="/theory">Theory</Link> page proves it and lets you test it.
+          For any draft model and any K, the target model's output is unchanged. With greedy
+          decoding the text is identical token for token; with sampling, the output follows the
+          target model's distribution exactly (Leviathan et al., 2023; Chen et al., 2023). The{" "}
+          <Link to="/theory">Theory</Link> page proves this and includes an experiment that tests it.
         </p>
+      </section>
+
+      <section className="refs">
+        <h2>References</h2>
+        <ul className="apa">
+          <li>
+            Chen, C., Borgeaud, S., Irving, G., Lespiau, J.-B., Sifre, L., &amp; Jumper, J. (2023).{" "}
+            <em>Accelerating large language model decoding with speculative sampling</em>{" "}
+            (arXiv:2302.01318). arXiv. https://doi.org/10.48550/arXiv.2302.01318
+          </li>
+          <li>
+            ggml-org. (2023). <em>llama.cpp</em> [Computer software]. GitHub.
+            https://github.com/ggml-org/llama.cpp
+          </li>
+          <li>
+            Kwon, W., Li, Z., Zhuang, S., Sheng, Y., Zheng, L., Yu, C. H., Gonzalez, J. E., Zhang, H.,
+            &amp; Stoica, I. (2023). Efficient memory management for large language model serving
+            with PagedAttention. In <em>Proceedings of the 29th Symposium on Operating Systems
+            Principles</em> (pp. 611–626). Association for Computing Machinery.
+            https://doi.org/10.1145/3600006.3613165
+          </li>
+          <li>
+            Leviathan, Y., Kalman, M., &amp; Matias, Y. (2023). Fast inference from transformers via
+            speculative decoding. <em>Proceedings of Machine Learning Research, 202</em>,
+            19274–19286. https://proceedings.mlr.press/v202/leviathan23a.html
+          </li>
+          <li>
+            Saxena, A. (2023). <em>Prompt lookup decoding</em> [Computer software]. GitHub.
+            https://github.com/apoorvumang/prompt-lookup-decoding
+          </li>
+          <li>
+            Wolf, T., Debut, L., Sanh, V., Chaumond, J., Delangue, C., Moi, A., Cistac, P., Rault, T.,
+            Louf, R., Funtowicz, M., Davison, J., Shleifer, S., von Platen, P., Ma, C., Jernite, Y.,
+            Plu, J., Xu, C., Le Scao, T., Gugger, S., . . . Rush, A. (2020). Transformers:
+            State-of-the-art natural language processing. In Q. Liu &amp; D. Schlangen (Eds.),{" "}
+            <em>Proceedings of the 2020 Conference on Empirical Methods in Natural Language
+            Processing: System Demonstrations</em> (pp. 38–45). Association for Computational
+            Linguistics. https://doi.org/10.18653/v1/2020.emnlp-demos.6
+          </li>
+        </ul>
       </section>
 
       <div className="page-cta next-steps">
         <Link className="btn btn-primary" to="/playground">
-          Try it live first →
+          Try it live
         </Link>
         <Link className="btn btn-ghost" to="/theory">
-          Understand the math
+          The theory
         </Link>
       </div>
     </div>

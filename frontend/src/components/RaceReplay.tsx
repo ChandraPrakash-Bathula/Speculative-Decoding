@@ -79,7 +79,7 @@ export function RaceReplay({ normal, speculative, replayKey }: RaceReplayProps) 
             setPlaying((p) => (finished ? true : !p));
           }}
         >
-          {finished ? "Replay the race" : playing ? "Pause" : "Play"}
+          {finished ? "Replay" : playing ? "Pause" : "Play"}
         </button>
         <span className="race-speed" role="group" aria-label="Replay speed">
           Speed:
@@ -110,7 +110,7 @@ function Lane({ lane, t, rival }: { lane: RaceLane; t: number; rival: number }) 
   const done = t >= lane.totalMs;
   const won = done && lane.totalMs <= rival;
   const progress = Math.min(t / lane.totalMs, 1);
-  // one big-model pass per piece of text in either lane; the exact total is
+  // one large-model pass per piece of text in either lane; the exact total is
   // shown once the lane finishes
   const passes = done ? lane.passes : visible.length;
 
@@ -134,7 +134,7 @@ function Lane({ lane, t, rival }: { lane: RaceLane; t: number; rival: number }) 
           time: <b>{(Math.min(t, lane.totalMs) / 1000).toFixed(2)} s</b>
         </span>
         <span>
-          big-model passes: <b>{passes}</b>
+          large-model passes: <b>{passes}</b>
         </span>
         {done && <span className={won ? "race-badge race-badge-won" : "race-badge"}>{won ? "finished first" : "finished"}</span>}
       </div>

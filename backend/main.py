@@ -654,7 +654,9 @@ if FRONTEND_DIST.is_dir():
         # only serve real files that stay inside dist; anything else is a route
         if full_path and candidate.is_file() and candidate.is_relative_to(FRONTEND_DIST):
             return FileResponse(candidate)
-        return FileResponse(FRONTEND_DIST / "index.html")
+        # index.html names the current hashed bundle, so browsers must re-check
+        # it on every visit; otherwise they keep showing the previous deploy
+        return FileResponse(FRONTEND_DIST / "index.html", headers={"Cache-Control": "no-cache"})
 else:  # pragma: no cover - dev convenience when the frontend hasn't been built
     @app.get("/")
     def missing_build():

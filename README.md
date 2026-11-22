@@ -27,9 +27,11 @@ Nothing is randomly generated.
 | Theory (`/theory`) | learners going deeper | derivation, exactness proof, sampling experiment, the assumptions and when they break |
 | Lab guide (`/lab`) | instructors | core and extended paths, prerequisites, exercises, instructor notes |
 
-The recorded examples live in `frontend/src/data/examples.json` and are
-produced by `python experiments/record_examples.py`, which runs the same
-streaming code path as the live page. Re-run it to show your own hardware.
+The recorded examples live in `frontend/src/data/examples-laptop.json` (Apple M2,
+8 GB) and `frontend/src/data/examples-gpu.json` (NVIDIA T4, recorded from the
+hosted Space). Both are produced by `experiments/record_examples.py`, which uses
+the same streaming code path as the live page, either locally or against a
+running server (`--server URL`). Re-run it to record your own hardware.
 
 ## Before you start
 
