@@ -16,6 +16,7 @@ read off that hook or off wall-clock timing around the real generate() call.
 """
 
 import json
+import os
 import queue
 import threading
 import time
@@ -33,8 +34,12 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from transformers.generation.candidate_generator import AssistedCandidateGenerator
 from transformers.generation.streamers import BaseStreamer
 
-DRAFT_MODEL_NAME = "Qwen/Qwen2.5-0.5B-Instruct"
-TARGET_MODEL_NAME = "Qwen/Qwen2.5-1.5B-Instruct"
+# The pair is configurable so learners can separate what is specific to one
+# configuration from what generalises (see the Lab guide). The two models must
+# share a tokenizer, so stay within one family, e.g.
+#   DRAFT_MODEL=Qwen/Qwen2.5-0.5B-Instruct TARGET_MODEL=Qwen/Qwen2.5-3B-Instruct
+DRAFT_MODEL_NAME = os.environ.get("DRAFT_MODEL", "Qwen/Qwen2.5-0.5B-Instruct")
+TARGET_MODEL_NAME = os.environ.get("TARGET_MODEL", "Qwen/Qwen2.5-1.5B-Instruct")
 
 if torch.cuda.is_available():
     DEVICE = "cuda"
@@ -54,14 +59,18 @@ class RecordingAssistedCandidateGenerator(AssistedCandidateGenerator):
     measured quantity used to estimate the draft/target cost ratio `c` in the
     classic speculative-decoding speedup formula (see the theory page)."""
 
-    def __init__(self, *args, rounds_log=None, stats=None, on_round=None, **kwargs):
+    def __init__(self, *args, rounds_log=None, stats=None, on_round=None, token_text=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.rounds_log = rounds_log if rounds_log is not None else []
         self.stats = stats if stats is not None else {"draft_time_ms": 0.0}
         # optional callback fired the instant a round is verified, used to push
         # live events to a streaming client
         self.on_round = on_round
+        # turns one token id into readable text, so the UI can show the draft's
+        # actual guesses (including the rejected ones) instead of only counts
+        self.token_text = token_text
         self._pending_proposed = 0
+        self._pending_draft_ids: list = []
 
     def get_candidates(self, input_ids):
         start_len = input_ids.shape[1]
@@ -78,10 +87,18 @@ class RecordingAssistedCandidateGenerator(AssistedCandidateGenerator):
             torch.cuda.synchronize()
         self.stats["draft_time_ms"] += (time.perf_counter() - t0) * 1000
         self._pending_proposed = candidate_ids.shape[1] - start_len
+        self._pending_draft_ids = candidate_ids[0, start_len:].tolist()
         return candidate_ids, candidate_logits
 
     def update_candidate_strategy(self, input_ids, scores, num_matches):
         entry = {"proposed": self._pending_proposed, "accepted": int(num_matches)}
+        if self.token_text is not None:
+            # By the time this hook runs, transformers has already appended the
+            # round's kept tokens to input_ids, so the last id is the token the
+            # target chose itself: the correction after a rejected guess, or the
+            # bonus token when every guess was accepted.
+            entry["draft_tokens"] = [self.token_text(t) for t in self._pending_draft_ids]
+            entry["target_token"] = self.token_text(int(input_ids[0, -1]))
         self.rounds_log.append(entry)
         if self.on_round is not None:
             self.on_round(entry)
@@ -104,6 +121,7 @@ def _speculative_candidate_generator(target_model, rounds_log, stats, on_round=N
             rounds_log=rounds_log,
             stats=stats,
             on_round=on_round,
+            token_text=_token_text,
         )
 
     original = target_model.__class__._get_candidate_generator
@@ -112,6 +130,31 @@ def _speculative_candidate_generator(target_model, rounds_log, stats, on_round=N
         yield
     finally:
         target_model._get_candidate_generator = original.__get__(target_model, target_model.__class__)
+
+
+END_TOKEN_TEXT = "[end]"
+
+
+def _token_text(token_id: int) -> str:
+    """Readable text for one token. Special tokens (end of answer) get a marker
+    rather than vanishing, so a round that ends the answer still shows a word."""
+    tokenizer = state["tokenizer"]
+    if token_id in tokenizer.all_special_ids:
+        return END_TOKEN_TEXT
+    return tokenizer.decode([token_id])
+
+
+def _fix_speculation_length(draft_model, k: int):
+    """Make the draft propose exactly k tokens every round.
+
+    transformers' defaults would otherwise adapt the length between rounds
+    (schedule) and stop drafting early whenever the draft's own top-token
+    probability falls below assistant_confidence_threshold (0.4 by default).
+    Equation (1) assumes a fixed gamma, so both are switched off here.
+    """
+    draft_model.generation_config.num_assistant_tokens = k
+    draft_model.generation_config.num_assistant_tokens_schedule = "constant"
+    draft_model.generation_config.assistant_confidence_threshold = 0.0
 
 
 def _sync_device():
@@ -162,6 +205,24 @@ def run_baseline(prompt: str, max_new_tokens: int) -> dict:
     }
 
 
+def estimate_alpha(rounds_log: list):
+    """Maximum-likelihood per-token acceptance rate under the i.i.d. model.
+
+    Within a round the target only evaluates drafts up to and including the
+    first rejection; drafts after it are discarded unseen. So the evidence is
+    `accepted` successes and one failure per round that hit a rejection, and the
+    MLE is accepted / (accepted + rejections). The naive accepted / proposed
+    counts the never-evaluated drafts as failures and so underestimates alpha
+    (at alpha = 0.8, K = 4 it reads about 0.59), which would bias every
+    prediction made from it.
+    """
+    accepted = sum(r["accepted"] for r in rounds_log if r["proposed"] > 0)
+    rejections = sum(1 for r in rounds_log if r["proposed"] > 0 and r["accepted"] < r["proposed"])
+    if accepted + rejections == 0:
+        return None
+    return accepted / (accepted + rejections)
+
+
 def _theory_vs_measurement(rounds_log: list, gamma: int, elapsed_ms: float, draft_time_ms: float, target_calls: int) -> dict:
     """Evaluate the classic speculative-decoding speedup formula (Leviathan et al. 2023;
     Chen et al. 2023) against quantities measured from THIS run, instead of assumed values:
@@ -169,19 +230,22 @@ def _theory_vs_measurement(rounds_log: list, gamma: int, elapsed_ms: float, draf
       E[tokens/round] = (1 - alpha^(gamma+1)) / (1 - alpha)
       Speedup(alpha, gamma, c) = (1 - alpha^(gamma+1)) / ((1 - alpha) * (gamma*c + 1))
 
-    where alpha = empirical per-token acceptance rate (accepted/proposed, averaged over
-    rounds that actually proposed tokens) and c = (draft cost per token) / (target cost
-    per forward pass), both measured directly: draft_time_ms comes from timing the draft
-    model's own forward passes, and target time is the residual of total wall time.
+    alpha is the maximum-likelihood acceptance rate (see estimate_alpha) and c =
+    (draft cost per drafted token) / (target cost per forward pass), both measured:
+    draft_time_ms comes from timing the drafter's own forward passes, and target
+    time is the residual of total wall time. `acceptance_fraction` (accepted /
+    proposed) is reported separately: it is the share of drafted tokens kept,
+    a useful number but not the alpha the formula takes.
     """
     scored_rounds = [r for r in rounds_log if r["proposed"] > 0]
     total_proposed = sum(r["proposed"] for r in scored_rounds)
     total_accepted = sum(r["accepted"] for r in scored_rounds)
     if total_proposed == 0 or target_calls == 0:
-        return {"alpha_hat": None, "c_hat": None, "predicted_speedup": None,
+        return {"alpha_hat": None, "acceptance_fraction": None, "c_hat": None, "predicted_speedup": None,
+                "verify_pass_ms": None,
                 "draft_time_ms": draft_time_ms, "target_time_ms": max(elapsed_ms - draft_time_ms, 0.0)}
 
-    alpha_hat = total_accepted / total_proposed
+    alpha_hat = estimate_alpha(rounds_log)
     target_time_ms = max(elapsed_ms - draft_time_ms, 1e-6)
     target_time_per_call = target_time_ms / target_calls
     draft_time_per_token = draft_time_ms / total_proposed
@@ -196,10 +260,14 @@ def _theory_vs_measurement(rounds_log: list, gamma: int, elapsed_ms: float, draf
 
     return {
         "alpha_hat": alpha_hat,
+        "acceptance_fraction": total_accepted / total_proposed,
         "c_hat": c_hat,
         "predicted_speedup": predicted_speedup,
         "draft_time_ms": draft_time_ms,
         "target_time_ms": target_time_ms,
+        # mean time of one verification pass (target + loop overhead), for comparison
+        # against the baseline's time per single-token pass
+        "verify_pass_ms": target_time_per_call,
     }
 
 
@@ -208,8 +276,7 @@ def run_speculative(prompt: str, k: int, max_new_tokens: int) -> dict:
     target_model = state["target_model"]
     draft_model = state["draft_model"]
 
-    draft_model.generation_config.num_assistant_tokens = k
-    draft_model.generation_config.num_assistant_tokens_schedule = "constant"
+    _fix_speculation_length(draft_model, k)
 
     encoding = _encode_prompt(tokenizer, prompt)
     prompt_len = encoding["input_ids"].shape[1]
@@ -279,6 +346,10 @@ class QueueStreamer(BaseStreamer):
         self.tokenizer = tokenizer
         self.out_queue = out_queue
         self.first_put = True
+        # when each chunk of text appeared, in ms since generate() started, so
+        # the UI can replay both runs side by side at their real speeds
+        self.timeline: list = []
+        self.start = time.perf_counter()
 
     def put(self, value):
         if self.first_put:
@@ -286,8 +357,13 @@ class QueueStreamer(BaseStreamer):
             return
         ids = value if value.dim() == 1 else value[0]
         text = self.tokenizer.decode(ids, skip_special_tokens=True)
+        # ids arrive on the CPU, so the device work that produced them is done
+        t_ms = (time.perf_counter() - self.start) * 1000
         if text:
-            self.out_queue.put({"type": "tokens", "text": text, "count": int(ids.numel())})
+            self.timeline.append([round(t_ms, 1), text])
+            self.out_queue.put(
+                {"type": "tokens", "text": text, "count": int(ids.numel()), "t_ms": round(t_ms, 1)}
+            )
 
     def end(self):
         pass
@@ -324,9 +400,9 @@ def stream_generation(prompt: str, k: int, mode: str, max_new_tokens: int):
         try:
             _sync_device()
             start = time.perf_counter()
+            streamer.start = start
             if mode == "speculative":
-                draft_model.generation_config.num_assistant_tokens = k
-                draft_model.generation_config.num_assistant_tokens_schedule = "constant"
+                _fix_speculation_length(draft_model, k)
                 with _speculative_candidate_generator(target_model, rounds_log, stats, on_round):
                     with torch.no_grad():
                         outputs = target_model.generate(
@@ -362,6 +438,7 @@ def stream_generation(prompt: str, k: int, mode: str, max_new_tokens: int):
                 "rounds": rounds_log,
                 "gamma": k if mode == "speculative" else 1,
                 "target_calls": len(rounds_log) if mode == "speculative" else tokens_generated,
+                "timeline": streamer.timeline,
             }
             if mode == "speculative":
                 summary.update(
@@ -389,6 +466,93 @@ def stream_generation(prompt: str, k: int, mode: str, max_new_tokens: int):
 
         if result:
             yield _sse(result)
+
+
+VERIFY_SIZES = [1, 2, 3, 5, 9, 17, 33]  # K + 1 for K = 0, 1, 2, 4, 8, 16, 32
+
+
+@torch.no_grad()
+def measure_verify_cost(prompt: str, repeats: int = 5) -> dict:
+    """Time ONE target forward pass over n new tokens on top of a cached prompt.
+
+    This is the premise speculative decoding rests on: scoring K+1 positions in
+    a single pass should cost about as much as scoring one, because at batch
+    size 1 each pass is dominated by reading the weights, which happens once
+    regardless of n. Rather than assert it, this measures it on the current
+    hardware. Each pass computes logits for every position, as verification
+    does, and the cache is cropped back afterwards so every n sees the same
+    prefix length. The reported figure is the median over `repeats`.
+    """
+    from transformers import DynamicCache
+
+    tokenizer = state["tokenizer"]
+    target_model = state["target_model"]
+    input_ids = _encode_prompt(tokenizer, prompt)["input_ids"]
+    prefix_len = input_ids.shape[1]
+    cache = DynamicCache(config=target_model.config)
+    target_model(input_ids=input_ids, past_key_values=cache, use_cache=True)
+    # token content does not affect timing; reuse prompt tokens as filler
+    filler = input_ids[0].repeat(max(VERIFY_SIZES) // prefix_len + 1)
+
+    points = []
+    for n in VERIFY_SIZES:
+        new = filler[:n].unsqueeze(0)
+        timings = []
+        for i in range(repeats + 1):
+            _sync_device()
+            t0 = time.perf_counter()
+            target_model(input_ids=new, past_key_values=cache, use_cache=True)
+            _sync_device()
+            if i > 0:  # first call per shape is a warm-up
+                timings.append((time.perf_counter() - t0) * 1000)
+            cache.crop(prefix_len)
+        timings.sort()
+        points.append({"tokens": n, "ms": timings[len(timings) // 2], "all_ms": timings})
+
+    one = points[0]["ms"]
+    for point in points:
+        point["relative"] = point["ms"] / one
+    return {"prefix_len": prefix_len, "device": DEVICE, "dtype": str(DTYPE), "points": points}
+
+
+@torch.no_grad()
+def next_token_distributions(prompt: str, top: int = 8) -> dict:
+    """The draft's q and the target's p for the first reply token, at temperature 1.
+
+    Used by the distributional-exactness experiment: the browser runs the
+    speculative-sampling rule on these two real distributions many times and
+    checks the emitted tokens follow p. Each model's top tokens are kept and the
+    rest of the vocabulary is pooled into one "(other)" outcome, which keeps the
+    experiment small without changing the rule (it applies to any partition).
+    Also returns the exact expected acceptance at this position,
+    alpha = sum_x min(p(x), q(x)) = 1 - TV(p, q).
+    """
+    tokenizer = state["tokenizer"]
+    encoding = _encode_prompt(tokenizer, prompt)
+    p = torch.softmax(state["target_model"](**encoding).logits[0, -1].float(), -1)
+    q = torch.softmax(state["draft_model"](**encoding).logits[0, -1].float(), -1)
+    if p.shape != q.shape:  # vocab padding can differ between sizes; compare the shared range
+        n = min(p.shape[0], q.shape[0])
+        p, q = p[:n] / p[:n].sum(), q[:n] / q[:n].sum()
+
+    ids = sorted(set(torch.topk(p, top).indices.tolist()) | set(torch.topk(q, top).indices.tolist()),
+                 key=lambda i: -float(p[i]))
+    outcomes = [{"token": tokenizer.decode([i]), "p": float(p[i]), "q": float(q[i])} for i in ids]
+    outcomes.append({
+        "token": "(other)",
+        "p": max(0.0, 1.0 - sum(o["p"] for o in outcomes)),
+        "q": max(0.0, 1.0 - sum(o["q"] for o in outcomes)),
+    })
+    return {
+        "outcomes": outcomes,
+        "alpha": float(torch.minimum(p, q).sum()),
+        "draft_model": DRAFT_MODEL_NAME,
+        "target_model": TARGET_MODEL_NAME,
+    }
+
+
+class PromptRequest(BaseModel):
+    prompt: str
 
 
 class GenerateRequest(BaseModel):
@@ -444,6 +608,20 @@ def generate(req: GenerateRequest):
         if req.mode == "baseline":
             return run_baseline(req.prompt, req.max_new_tokens)
         return run_speculative(req.prompt, req.K, req.max_new_tokens)
+
+
+@app.post("/bench/verify_cost")
+def verify_cost(req: PromptRequest):
+    """Measured cost of one target pass versus the number of tokens it scores."""
+    with generate_lock:
+        return measure_verify_cost(req.prompt)
+
+
+@app.post("/distributions")
+def distributions(req: PromptRequest):
+    """Real next-token distributions of both models, for the sampling-exactness experiment."""
+    with generate_lock:
+        return next_token_distributions(req.prompt)
 
 
 @app.post("/generate/stream")

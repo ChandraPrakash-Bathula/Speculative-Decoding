@@ -1,7 +1,17 @@
 export interface Round {
   proposed: number;
   accepted: number;
+  /** the small model's actual guesses this round, in order (newer servers only) */
+  draft_tokens?: string[];
+  /** the token the big model chose itself: a correction, or a bonus if all guesses were kept */
+  target_token?: string;
 }
+
+/** [ms since generation started, text that appeared then] */
+export type TimelineEntry = [number, string];
+
+/** the backend's marker for "the model ended its answer here" */
+export const END_TOKEN = "[end]";
 
 export interface BaselineResult {
   mode: "baseline";
@@ -10,6 +20,7 @@ export interface BaselineResult {
   target_calls: number;
   tokens_generated: number;
   rounds: [];
+  timeline?: TimelineEntry[];
 }
 
 export interface SpeculativeResult {
@@ -19,10 +30,20 @@ export interface SpeculativeResult {
   target_calls: number;
   tokens_generated: number;
   rounds: Round[];
-  round_texts: string[];
+  round_texts?: string[];
+  timeline?: TimelineEntry[];
   gamma: number;
-  /** empirical per-token acceptance rate, accepted/proposed over all rounds */
+  /**
+   * maximum-likelihood per-token acceptance rate: accepted / (accepted + rounds
+   * that hit a rejection). Drafts after a rejection are never evaluated, so they
+   * do not count as failures.
+   */
   alpha_hat: number | null;
+  /** share of drafted tokens kept, accepted / proposed; lower than alpha_hat */
+  acceptance_fraction: number | null;
+  /** mean wall time of one verification pass (target + loop overhead) */
+  verify_pass_ms: number | null;
+
   /** measured (draft cost per token) / (target cost per forward pass) */
   c_hat: number | null;
   /** the 2023 speedup formula evaluated at this run's own alpha_hat and c_hat */
@@ -36,6 +57,59 @@ export interface HealthResponse {
   device: string;
   draft_model: string;
   target_model: string;
+}
+
+export interface VerifyCostPoint {
+  /** tokens scored in the single target pass (K + 1) */
+  tokens: number;
+  /** median wall time of that pass */
+  ms: number;
+  all_ms: number[];
+  /** ms divided by the 1-token pass */
+  relative: number;
+}
+
+export interface VerifyCostResult {
+  prefix_len: number;
+  device: string;
+  dtype: string;
+  points: VerifyCostPoint[];
+}
+
+export interface Outcome {
+  token: string;
+  /** target probability */
+  p: number;
+  /** draft probability */
+  q: number;
+}
+
+export interface DistributionsResult {
+  outcomes: Outcome[];
+  /** exact expected acceptance at this position, sum_x min(p, q) */
+  alpha: number;
+  draft_model: string;
+  target_model: string;
+}
+
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`${path} failed: ${res.status} ${await res.text()}`);
+  return res.json();
+}
+
+/** Time one target pass over 1, 2, 3, 5, 9, 17, 33 tokens on top of the prompt. */
+export function measureVerifyCost(prompt: string) {
+  return postJson<VerifyCostResult>("/bench/verify_cost", { prompt });
+}
+
+/** The real next-token distributions p (target) and q (draft) after the prompt. */
+export function getDistributions(prompt: string) {
+  return postJson<DistributionsResult>("/distributions", { prompt });
 }
 
 export async function getHealth(): Promise<HealthResponse> {
@@ -78,8 +152,8 @@ export function runSpeculative(prompt: string, K: number, maxNewTokens: number) 
 
 export type StreamEvent =
   | { type: "start"; mode: string; K: number; max_new_tokens: number }
-  | { type: "tokens"; text: string; count: number }
-  | { type: "round"; proposed: number; accepted: number }
+  | { type: "tokens"; text: string; count: number; t_ms?: number }
+  | ({ type: "round" } & Round)
   | { type: "error"; message: string }
   | ({ type: "done" } & SpeculativeResult);
 
@@ -153,12 +227,113 @@ export function perPositionAcceptance(rounds: Round[], gamma: number) {
     }
   }
 
-  return reached.map((n, i) => ({
-    position: i + 1,
-    reached: n,
-    accepted: accepted[i],
-    rate: n > 0 ? accepted[i] / n : null,
-  }));
+  return reached.map((n, i) => {
+    const ci = n > 0 ? wilsonInterval(accepted[i], n) : null;
+    return {
+      position: i + 1,
+      reached: n,
+      accepted: accepted[i],
+      rate: n > 0 ? accepted[i] / n : null,
+      lo: ci ? ci[0] : null,
+      hi: ci ? ci[1] : null,
+    };
+  });
+}
+
+/**
+ * 95% Wilson score interval for a binomial proportion. Unlike the textbook
+ * p +/- 1.96 sqrt(p(1-p)/n), it stays inside [0, 1] and does not collapse to
+ * zero width when every trial succeeds, which matters here: position 1 often
+ * reads 100% on a few dozen rounds, and that is not certainty.
+ */
+export function wilsonInterval(successes: number, n: number, z = 1.96): [number, number] {
+  const p = successes / n;
+  const denom = 1 + (z * z) / n;
+  const centre = (p + (z * z) / (2 * n)) / denom;
+  const half = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / denom;
+  return [Math.max(0, centre - half), Math.min(1, centre + half)];
+}
+
+/**
+ * Pearson chi-square test that every position shares one acceptance rate.
+ *
+ * Null hypothesis: P(accept | reached) is the same at every position, which is
+ * what the i.i.d. model predicts. A small p-value says the positions differ
+ * by more than sampling noise; a large one says this run cannot tell them
+ * apart. Neither says WHY they differ (see the theory page): this tests
+ * homogeneity across positions, not independence between acceptance events.
+ */
+export function positionHomogeneityTest(positions: { reached: number; accepted: number }[]) {
+  const rows = positions.filter((p) => p.reached > 0);
+  const n = rows.reduce((s, r) => s + r.reached, 0);
+  const a = rows.reduce((s, r) => s + r.accepted, 0);
+  if (rows.length < 2 || a === 0 || a === n) return null;
+  const pooled = a / n;
+  let chi2 = 0;
+  for (const r of rows) {
+    const expA = r.reached * pooled;
+    const expR = r.reached * (1 - pooled);
+    chi2 += (r.accepted - expA) ** 2 / expA + (r.reached - r.accepted - expR) ** 2 / expR;
+  }
+  const df = rows.length - 1;
+  // expected counts under 5 make the chi-square approximation unreliable
+  const smallCells = rows.some((r) => r.reached * Math.min(pooled, 1 - pooled) < 5);
+  return { chi2, df, pValue: chiSquareSurvival(chi2, df), smallCells };
+}
+
+/** P(X > x) for X ~ chi-square(df), via the regularized upper incomplete gamma. */
+export function chiSquareSurvival(x: number, df: number): number {
+  return 1 - regularizedLowerGamma(df / 2, x / 2);
+}
+
+function regularizedLowerGamma(s: number, x: number): number {
+  if (x <= 0) return 0;
+  const lnPrefix = s * Math.log(x) - x - logGamma(s);
+  if (x < s + 1) {
+    // series expansion
+    let term = 1 / s;
+    let sum = term;
+    for (let k = 1; k < 500; k++) {
+      term *= x / (s + k);
+      sum += term;
+      if (term < sum * 1e-14) break;
+    }
+    return Math.exp(lnPrefix) * sum;
+  }
+  // continued fraction for the upper tail (Lentz)
+  let b = x + 1 - s;
+  let c = 1e300;
+  let d = 1 / b;
+  let h = d;
+  for (let i = 1; i < 500; i++) {
+    const an = -i * (i - s);
+    b += 2;
+    d = an * d + b;
+    if (Math.abs(d) < 1e-300) d = 1e-300;
+    c = b + an / c;
+    if (Math.abs(c) < 1e-300) c = 1e-300;
+    d = 1 / d;
+    const delta = d * c;
+    h *= delta;
+    if (Math.abs(delta - 1) < 1e-14) break;
+  }
+  return 1 - Math.exp(lnPrefix) * h;
+}
+
+function logGamma(z: number): number {
+  // Lanczos approximation, g = 7
+  const g = 7;
+  const coef = [
+    0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313,
+    -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6,
+    1.5056327351493116e-7,
+  ];
+  if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - logGamma(1 - z);
+  z -= 1;
+  let x = coef[0];
+  for (let i = 1; i < g + 2; i++) x += coef[i] / (z + i);
+  const t = z + g + 0.5;
+  return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
 }
 
 /**

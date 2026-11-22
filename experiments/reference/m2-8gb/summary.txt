@@ -1,0 +1,36 @@
+Device      : mps (torch.float16)
+Draft/target: Qwen/Qwen2.5-0.5B-Instruct -> Qwen/Qwen2.5-1.5B-Instruct
+Protocol    : 64 new tokens, 3 repeats, 6 prompts
+
+Exactness   : 18 mismatched over 108 baseline/speculative comparisons
+  creative: baseline ' of' vs speculative ' casting', score gap 1.0 fp16 ULP
+
+Speedup and acceptance by speculation length K
+  K          speedup  calls saved    alpha (MLE)              c  predicted  verify/1-tok pass
+  1    1.04x +/-0.08        1.78x   0.800 +/-0.115   0.537 +/-0.018     1.17x        1.12x
+  2    1.08x +/-0.12        2.38x   0.784 +/-0.110   0.459 +/-0.012     1.26x        1.16x
+  3    1.12x +/-0.19        2.98x   0.807 +/-0.112   0.433 +/-0.011     1.32x        1.18x
+  4    1.07x +/-0.18        3.39x   0.801 +/-0.100   0.421 +/-0.013     1.28x        1.21x
+  6    0.99x +/-0.30        4.20x   0.802 +/-0.119   0.380 +/-0.041     1.30x        1.38x
+  8    0.86x +/-0.26        4.47x   0.797 +/-0.106   0.354 +/-0.017     1.22x        1.43x
+
+Best measured K: 3
+
+Acceptance rate by prompt genre (K=4)
+  definition     alpha = 0.839 +/- 0.000  (n=3)
+  code           alpha = 0.942 +/- 0.000  (n=3)
+  explanation    alpha = 0.852 +/- 0.000  (n=3)
+  list           alpha = 0.737 +/- 0.000  (n=3)
+  reasoning      alpha = 0.804 +/- 0.000  (n=3)
+  creative       alpha = 0.633 +/- 0.000  (n=3)
+
+Acceptance by position within a round (K=4, 351 rounds pooled)
+  Conditional rates P(accept | reached), with 95% Wilson intervals. The i.i.d.
+  model predicts one shared rate; the chi-square test asks whether the
+  positions differ by more than sampling noise. It tests homogeneity across
+  positions, not independence between acceptance events.
+  position 1: 0.810  [0.766, 0.848]  (282/348 rounds)
+  position 2: 0.791  [0.739, 0.835]  (216/273 rounds)
+  position 3: 0.803  [0.744, 0.851]  (171/213 rounds)
+  position 4: 0.772  [0.703, 0.828]  (132/171 rounds)
+  homogeneity: chi2 = 1.15, df = 3, p = 0.765

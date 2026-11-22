@@ -28,14 +28,31 @@ RESULTS_DIR = Path(__file__).resolve().parent / "results"
 PASS, FAIL, SKIP = "PASS", "FAIL", "SKIP"
 
 
+NEAR_TIE_ULPS = 2.0  # a gap this small is a floating-point tie, not a different decision
+
+
 def check_exactness(summary):
-    """paper.tex: speculative output is byte-identical to the baseline."""
+    """paper.tex: speculative output equals the baseline, except where fp16
+    rounding breaks an exact tie. Every mismatch must carry a divergence
+    annotation (run_experiments.py) showing the two candidate tokens were
+    within NEAR_TIE_ULPS fp16 rounding steps of each other; any larger gap,
+    or an unexplained mismatch, fails the claim."""
     ex = summary["exactness"]
     if ex["comparisons"] == 0:
         return SKIP, "no baseline/speculative pairs in the records"
     if ex["mismatches"] == 0:
-        return PASS, f"{ex['comparisons']}/{ex['comparisons']} comparisons identical"
-    return FAIL, f"{ex['mismatches']} of {ex['comparisons']} comparisons differed"
+        return PASS, f"{ex['comparisons']}/{ex['comparisons']} comparisons byte-identical"
+    divs = ex.get("divergences", [])
+    if len(divs) < ex["mismatches"]:
+        return FAIL, (f"{ex['mismatches']} of {ex['comparisons']} comparisons differed and "
+                      f"{ex['mismatches'] - len(divs)} have no divergence annotation")
+    real = [d for d in divs if d.get("gap_in_fp16_ulps") is None or d["gap_in_fp16_ulps"] > NEAR_TIE_ULPS]
+    if real:
+        return FAIL, f"{len(real)} mismatches are not numerical ties: {real[:2]}"
+    worst = max(d["gap_in_fp16_ulps"] for d in divs)
+    where = sorted({(d["prompt_id"], d["baseline_token"], d["speculative_token"]) for d in divs})
+    return PASS, (f"{ex['comparisons'] - ex['mismatches']}/{ex['comparisons']} byte-identical; the other "
+                  f"{ex['mismatches']} split at fp16 ties (gap <= {worst:.1f} ULP): {where}")
 
 
 def check_call_reduction(summary):
@@ -106,40 +123,71 @@ def check_alpha_varies_by_prompt(summary):
                   f"({lo}={vals[lo]:.3f} .. {hi}={vals[hi]:.3f})")
 
 
-def check_iid_assumption(summary):
-    """paper.tex describes the per-position instrument. Report what it found
-    rather than asserting a direction, so the paper can quote the real result."""
-    pos = [p for p in summary["per_position"]["positions"] if p["rate"] is not None]
+def check_position_dependence(summary):
+    """paper.tex reports per-position acceptance. Report what it found, with
+    uncertainty, rather than asserting a direction. A small p-value supports
+    position-DEPENDENT acceptance (the rates are not identical); it does not
+    show statistical dependence between acceptance events, and a large one
+    means this run cannot tell the positions apart."""
+    pp = summary["per_position"]
+    pos = [p for p in pp["positions"] if p["rate"] is not None]
     if len(pos) < 2:
         return SKIP, "not enough reached positions"
-    first, last = pos[0]["rate"], pos[-1]["rate"]
-    delta = last - first
-    trend = "decays" if delta < -0.02 else ("rises" if delta > 0.02 else "is flat")
-    return PASS, (f"acceptance {trend} across positions 1..{pos[-1]['position']} "
-                  f"({first:.3f} -> {last:.3f}, delta {delta:+.3f}); "
-                  f"{summary['per_position']['rounds_pooled']} rounds pooled")
+    rates = ", ".join(f"{p['rate']:.2f} [{p['ci95'][0]:.2f}-{p['ci95'][1]:.2f}]" for p in pos)
+    h = pp.get("homogeneity")
+    if not h:
+        return SKIP, f"rates {rates}; homogeneity test undefined (all accepted or all rejected)"
+    verdict = ("rates differ by more than sampling noise" if h["p_value"] < 0.05
+               else "cannot distinguish the positions from one shared rate")
+    caveat = "; some expected counts < 5" if h["small_expected_counts"] else ""
+    return PASS, (f"{verdict} (chi2={h['chi2']:.2f}, df={h['df']}, p={h['p_value']:.3g}{caveat}); "
+                  f"rates {rates}; {pp['rounds_pooled']} rounds pooled")
 
 
-def check_c_is_hardware_property(summary):
-    """paper.tex: c is a hardware property. Within one machine it should be
-    roughly stable across K; the cross-machine claim needs a second run."""
-    cs = [(k, v["c_mean"], v["c_sd"]) for k, v in summary["per_k"].items() if v["c_mean"] is not None]
+def check_c_depends_on_configuration(summary):
+    """paper.tex: c is not a constant of the algorithm. It depends on the model
+    pair (draft size relative to target) and on the execution environment
+    (hardware, dtype, runtime overheads, memory pressure). Both are fixed within
+    one records file, so this reports the measured range and leaves the
+    comparison to a second records file from another pair or machine."""
+    cs = [v["c_mean"] for v in summary["per_k"].values() if v["c_mean"] is not None]
     if not cs:
         return SKIP, "no c measurements"
-    vals = [c for _, c, _ in cs]
-    return PASS, (f"c in [{min(vals):.3f}, {max(vals):.3f}] on this machine "
-                  f"({summary['meta']['device']}); cross-machine comparison needs a second records file")
+    meta = summary["meta"]
+    # one records file holds one pair on one machine, so it cannot show the
+    # dependence; report the range and say so instead of passing silently
+    return SKIP, (f"c in [{min(cs):.3f}, {max(cs):.3f}] for {meta['draft_model']} -> "
+                  f"{meta['target_model']} on {meta['device']}; showing the pair and "
+                  "environment dependence needs a second records file (another pair or machine)")
+
+
+def check_verify_cost(summary):
+    """theory: verifying K+1 tokens in one pass costs about as much as one
+    ordinary decoding pass. Reports the measured ratio (target time per
+    verification pass / baseline time per pass) at the default K. It includes
+    loop overhead, so it is an upper estimate of the pure forward-pass ratio."""
+    k = 4 if 4 in summary["per_k"] else next(iter(summary["per_k"]))
+    ratio = (summary["per_k"].get(k) or {}).get("verify_cost_ratio_mean")
+    if ratio is None:
+        return SKIP, "records lack target_time_ms"
+    # the premise is approximate: the claim is that one wide pass is far cheaper
+    # than K+1 sequential passes, not that it costs exactly one
+    limit = (k + 1) / 2
+    status = PASS if ratio < limit else FAIL
+    return status, (f"K={k}: one verification pass of {k + 1} tokens costs {ratio:.2f}x a "
+                    f"1-token pass (threshold {limit:.1f}x, half of {k + 1} sequential passes)")
 
 
 CLAIMS = [
-    ("Speculative output is byte-identical to baseline", check_exactness),
+    ("Speculative output matches baseline up to fp16 ties", check_exactness),
     ("Target forward passes are reduced", check_call_reduction),
     ("Wall-clock speedup does not track call reduction", check_speedup_below_call_reduction),
     ("Speedup versus K is peaked, not monotone", check_speedup_curve_shape),
     ("Acceptance rate is a valid probability", check_alpha_range),
     ("Acceptance rate varies with prompt genre", check_alpha_varies_by_prompt),
-    ("Per-position acceptance tests the i.i.d. assumption", check_iid_assumption),
-    ("Draft/target cost ratio c is hardware-dependent", check_c_is_hardware_property),
+    ("Per-position acceptance, with uncertainty", check_position_dependence),
+    ("c depends on model pair and environment", check_c_depends_on_configuration),
+    ("One verification pass is far cheaper than K+1 passes", check_verify_cost),
 ]
 
 

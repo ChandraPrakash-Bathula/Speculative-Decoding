@@ -1,41 +1,17 @@
 import { NavLink } from "react-router-dom";
-import { useEffect, useState } from "react";
-import { getHealth, type HealthResponse } from "../api";
+import { useServerState } from "../hooks";
 
 export function Nav() {
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [unreachable, setUnreachable] = useState(false);
+  const server = useServerState();
 
-  useEffect(() => {
-    let cancelled = false;
-    let timer: number | undefined;
-
-    const poll = async () => {
-      try {
-        const h = await getHealth();
-        if (cancelled) return;
-        setHealth(h);
-        setUnreachable(false);
-        if (h.status !== "ok") timer = window.setTimeout(poll, 2500);
-      } catch {
-        if (cancelled) return;
-        setUnreachable(true);
-        timer = window.setTimeout(poll, 4000);
-      }
-    };
-    poll();
-
-    return () => {
-      cancelled = true;
-      if (timer) window.clearTimeout(timer);
-    };
-  }, []);
-
-  const status = unreachable
-    ? { cls: "down", text: "backend unreachable" }
-    : health?.status === "ok"
-      ? { cls: "up", text: `${health.device.toUpperCase()} · ready` }
-      : { cls: "loading", text: "loading models…" };
+  const status =
+    server.kind === "down"
+      ? { cls: "down", text: "live server offline · examples only" }
+      : server.kind === "ready"
+        ? { cls: "up", text: `live server ready · ${server.health.device.toUpperCase()}` }
+        : server.kind === "loading"
+          ? { cls: "loading", text: "live server loading models…" }
+          : { cls: "loading", text: "checking live server…" };
 
   return (
     <header className="nav">
@@ -48,8 +24,10 @@ export function Nav() {
           <NavLink to="/" end>
             Home
           </NavLink>
+          <NavLink to="/playground">Try it live</NavLink>
+          <NavLink to="/use">Use it</NavLink>
           <NavLink to="/theory">Theory</NavLink>
-          <NavLink to="/playground">Playground</NavLink>
+          <NavLink to="/lab">Lab guide</NavLink>
         </nav>
         <span className={`status status-${status.cls}`}>
           <span className="status-dot" aria-hidden="true" />

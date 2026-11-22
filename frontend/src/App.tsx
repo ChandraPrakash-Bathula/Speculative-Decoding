@@ -3,6 +3,8 @@ import { Nav } from "./components/Nav";
 import { Home } from "./pages/Home";
 import { Theory } from "./pages/Theory";
 import { Playground } from "./pages/Playground";
+import { Lab } from "./pages/Lab";
+import { UseIt } from "./pages/UseIt";
 
 export function App() {
   return (
@@ -13,13 +15,16 @@ export function App() {
           <Route path="/" element={<Home />} />
           <Route path="/theory" element={<Theory />} />
           <Route path="/playground" element={<Playground />} />
+          <Route path="/lab" element={<Lab />} />
+          <Route path="/use" element={<UseIt />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
       <footer className="footer">
         <span>
-          Qwen2.5-0.5B-Instruct drafting for Qwen2.5-1.5B-Instruct via Transformers{" "}
-          <code>assistant_model</code>. All figures are measured at run time.
+          Small model Qwen2.5-0.5B-Instruct guesses for big model Qwen2.5-1.5B-Instruct, through
+          Transformers <code>assistant_model</code>. Every number is measured from a real run, never
+          simulated; recorded examples are labelled as such.
         </span>
       </footer>
     </>

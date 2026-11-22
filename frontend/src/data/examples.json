@@ -1,0 +1,1627 @@
+{
+ "meta": {
+  "recorded_at": "2026-11-21T23:43:49+00:00",
+  "device": "mps",
+  "dtype": "float16",
+  "machine": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "torch": "2.13.0",
+  "transformers": "5.5.4",
+  "draft_model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "target_model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "k": 4,
+  "max_new_tokens": 64
+ },
+ "examples": [
+  {
+   "prompt": "Explain what a hash map is and give a short example.",
+   "baseline": {
+    "mode": "baseline",
+    "text": "A hash map (also known as a hash table) is a data structure that allows for efficient storage and retrieval of key-value pairs. It uses a hash function to compute an index into an array of buckets or slots, from which the desired value can be found.\n\nHere's a simple example:\n\nSuppose you have a",
+    "total_time_ms": 3596.331749999081,
+    "tokens_generated": 64,
+    "rounds": [],
+    "gamma": 1,
+    "target_calls": 64,
+    "timeline": [
+     [
+      98.6,
+      "A"
+     ],
+     [
+      161.8,
+      " hash"
+     ],
+     [
+      217.0,
+      " map"
+     ],
+     [
+      272.3,
+      " ("
+     ],
+     [
+      327.0,
+      "also"
+     ],
+     [
+      382.7,
+      " known"
+     ],
+     [
+      437.2,
+      " as"
+     ],
+     [
+      490.1,
+      " a"
+     ],
+     [
+      542.1,
+      " hash"
+     ],
+     [
+      593.4,
+      " table"
+     ],
+     [
+      644.0,
+      ")"
+     ],
+     [
+      694.7,
+      " is"
+     ],
+     [
+      745.4,
+      " a"
+     ],
+     [
+      796.4,
+      " data"
+     ],
+     [
+      847.3,
+      " structure"
+     ],
+     [
+      897.7,
+      " that"
+     ],
+     [
+      951.8,
+      " allows"
+     ],
+     [
+      1005.2,
+      " for"
+     ],
+     [
+      1060.6,
+      " efficient"
+     ],
+     [
+      1114.2,
+      " storage"
+     ],
+     [
+      1167.6,
+      " and"
+     ],
+     [
+      1222.0,
+      " retrieval"
+     ],
+     [
+      1279.0,
+      " of"
+     ],
+     [
+      1335.4,
+      " key"
+     ],
+     [
+      1390.0,
+      "-value"
+     ],
+     [
+      1445.0,
+      " pairs"
+     ],
+     [
+      1500.9,
+      "."
+     ],
+     [
+      1560.9,
+      " It"
+     ],
+     [
+      1620.2,
+      " uses"
+     ],
+     [
+      1677.7,
+      " a"
+     ],
+     [
+      1734.9,
+      " hash"
+     ],
+     [
+      1794.6,
+      " function"
+     ],
+     [
+      1850.5,
+      " to"
+     ],
+     [
+      1905.9,
+      " compute"
+     ],
+     [
+      1960.2,
+      " an"
+     ],
+     [
+      2014.2,
+      " index"
+     ],
+     [
+      2071.2,
+      " into"
+     ],
+     [
+      2126.8,
+      " an"
+     ],
+     [
+      2187.3,
+      " array"
+     ],
+     [
+      2244.1,
+      " of"
+     ],
+     [
+      2299.5,
+      " buckets"
+     ],
+     [
+      2355.2,
+      " or"
+     ],
+     [
+      2410.7,
+      " slots"
+     ],
+     [
+      2466.9,
+      ","
+     ],
+     [
+      2525.8,
+      " from"
+     ],
+     [
+      2586.4,
+      " which"
+     ],
+     [
+      2641.2,
+      " the"
+     ],
+     [
+      2696.8,
+      " desired"
+     ],
+     [
+      2752.4,
+      " value"
+     ],
+     [
+      2806.2,
+      " can"
+     ],
+     [
+      2864.0,
+      " be"
+     ],
+     [
+      2919.9,
+      " found"
+     ],
+     [
+      2980.0,
+      ".\n\n"
+     ],
+     [
+      3036.7,
+      "Here"
+     ],
+     [
+      3092.3,
+      "'s"
+     ],
+     [
+      3147.8,
+      " a"
+     ],
+     [
+      3203.7,
+      " simple"
+     ],
+     [
+      3259.3,
+      " example"
+     ],
+     [
+      3314.8,
+      ":\n\n"
+     ],
+     [
+      3371.3,
+      "Sup"
+     ],
+     [
+      3427.1,
+      "pose"
+     ],
+     [
+      3484.0,
+      " you"
+     ],
+     [
+      3540.1,
+      " have"
+     ],
+     [
+      3595.5,
+      " a"
+     ]
+    ]
+   },
+   "speculative": {
+    "mode": "speculative",
+    "text": "A hash map (also known as a hash table) is a data structure that allows for efficient storage and retrieval of key-value pairs. It uses a hash function to compute an index into an array of buckets or slots, from which the desired value can be found.\n\nHere's a simple example:\n\nSuppose you have a",
+    "total_time_ms": 4336.224833998131,
+    "tokens_generated": 64,
+    "rounds": [
+     {
+      "proposed": 4,
+      "accepted": 3,
+      "draft_tokens": [
+       "A",
+       " hash",
+       " map",
+       ","
+      ],
+      "target_token": " ("
+     },
+     {
+      "proposed": 4,
+      "accepted": 3,
+      "draft_tokens": [
+       "also",
+       " known",
+       " as",
+       " an"
+      ],
+      "target_token": " a"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       " hash",
+       " table",
+       ")",
+       " is"
+      ],
+      "target_token": " a"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       " data",
+       " structure",
+       " that",
+       " allows"
+      ],
+      "target_token": " for"
+     },
+     {
+      "proposed": 4,
+      "accepted": 2,
+      "draft_tokens": [
+       " efficient",
+       " storage",
+       " of",
+       " key"
+      ],
+      "target_token": " and"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       " retrieval",
+       " of",
+       " key",
+       "-value"
+      ],
+      "target_token": " pairs"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       ".",
+       " It",
+       " uses",
+       " a"
+      ],
+      "target_token": " hash"
+     },
+     {
+      "proposed": 4,
+      "accepted": 2,
+      "draft_tokens": [
+       " function",
+       " to",
+       " convert",
+       " the"
+      ],
+      "target_token": " compute"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       " an",
+       " index",
+       " into",
+       " an"
+      ],
+      "target_token": " array"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       " of",
+       " buckets",
+       " or",
+       " slots"
+      ],
+      "target_token": ","
+     },
+     {
+      "proposed": 4,
+      "accepted": 0,
+      "draft_tokens": [
+       " which",
+       " serves",
+       " as",
+       " the"
+      ],
+      "target_token": " from"
+     },
+     {
+      "proposed": 4,
+      "accepted": 2,
+      "draft_tokens": [
+       " which",
+       " the",
+       " corresponding",
+       " value"
+      ],
+      "target_token": " desired"
+     },
+     {
+      "proposed": 4,
+      "accepted": 3,
+      "draft_tokens": [
+       " value",
+       " can",
+       " be",
+       " retrieved"
+      ],
+      "target_token": " found"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       ".\n\n",
+       "Here",
+       "'s",
+       " a"
+      ],
+      "target_token": " simple"
+     },
+     {
+      "proposed": 4,
+      "accepted": 1,
+      "draft_tokens": [
+       " example",
+       " in",
+       " Python",
+       ":\n\n"
+      ],
+      "target_token": ":\n\n"
+     },
+     {
+      "proposed": 4,
+      "accepted": 2,
+      "draft_tokens": [
+       "Sup",
+       "pose",
+       " we",
+       " have"
+      ],
+      "target_token": " you"
+     },
+     {
+      "proposed": 1,
+      "accepted": 1,
+      "draft_tokens": [
+       " have"
+      ],
+      "target_token": " a"
+     }
+    ],
+    "gamma": 4,
+    "target_calls": 17,
+    "timeline": [
+     [
+      228.9,
+      "A hash map ("
+     ],
+     [
+      419.8,
+      "also known as a"
+     ],
+     [
+      656.8,
+      " hash table) is a"
+     ],
+     [
+      925.4,
+      " data structure that allows for"
+     ],
+     [
+      1251.8,
+      " efficient storage and"
+     ],
+     [
+      1471.6,
+      " retrieval of key-value pairs"
+     ],
+     [
+      1673.1,
+      ". It uses a hash"
+     ],
+     [
+      1867.7,
+      " function to compute"
+     ],
+     [
+      2063.3,
+      " an index into an array"
+     ],
+     [
+      2265.3,
+      " of buckets or slots,"
+     ],
+     [
+      2736.3,
+      " from"
+     ],
+     [
+      2929.6,
+      " which the desired"
+     ],
+     [
+      3590.6,
+      " value can be found"
+     ],
+     [
+      3806.8,
+      ".\n\nHere's a simple"
+     ],
+     [
+      3995.1,
+      " example:\n\n"
+     ],
+     [
+      4190.4,
+      "Suppose you"
+     ],
+     [
+      4333.1,
+      " have a"
+     ]
+    ],
+    "alpha_hat": 0.8392857142857143,
+    "acceptance_fraction": 0.7230769230769231,
+    "c_hat": 0.26162490668025623,
+    "predicted_speedup": 1.7742781582781104,
+    "draft_time_ms": 2168.470666059875,
+    "target_time_ms": 2167.7541679382557,
+    "verify_pass_ms": 127.51495105519152
+   }
+  },
+  {
+   "prompt": "Write a Python function that reverses a linked list.",
+   "baseline": {
+    "mode": "baseline",
+    "text": "Certainly! Below is a Python implementation of a function to reverse a singly-linked list:\n\n```python\nclass ListNode:\n    def __init__(self, value=0, next=None):\n        self.value = value\n        self.next = next\n\ndef reverse_linked_list(head):\n    \"\"\"\n    Reverses the given singly",
+    "total_time_ms": 3720.7012080034474,
+    "tokens_generated": 64,
+    "rounds": [],
+    "gamma": 1,
+    "target_calls": 64,
+    "timeline": [
+     [
+      103.8,
+      "Certainly"
+     ],
+     [
+      162.1,
+      "!"
+     ],
+     [
+      218.8,
+      " Below"
+     ],
+     [
+      275.5,
+      " is"
+     ],
+     [
+      332.0,
+      " a"
+     ],
+     [
+      387.1,
+      " Python"
+     ],
+     [
+      448.2,
+      " implementation"
+     ],
+     [
+      506.8,
+      " of"
+     ],
+     [
+      562.4,
+      " a"
+     ],
+     [
+      617.2,
+      " function"
+     ],
+     [
+      672.5,
+      " to"
+     ],
+     [
+      728.5,
+      " reverse"
+     ],
+     [
+      784.2,
+      " a"
+     ],
+     [
+      842.2,
+      " singly"
+     ],
+     [
+      897.2,
+      "-linked"
+     ],
+     [
+      955.0,
+      " list"
+     ],
+     [
+      1013.4,
+      ":\n\n"
+     ],
+     [
+      1074.1,
+      "```"
+     ],
+     [
+      1128.7,
+      "python"
+     ],
+     [
+      1181.7,
+      "\n"
+     ],
+     [
+      1236.6,
+      "class"
+     ],
+     [
+      1296.7,
+      " ListNode"
+     ],
+     [
+      1356.2,
+      ":\n"
+     ],
+     [
+      1409.3,
+      "   "
+     ],
+     [
+      1462.3,
+      " def"
+     ],
+     [
+      1515.1,
+      " __"
+     ],
+     [
+      1572.0,
+      "init"
+     ],
+     [
+      1625.2,
+      "__("
+     ],
+     [
+      1682.7,
+      "self"
+     ],
+     [
+      1740.6,
+      ","
+     ],
+     [
+      1794.3,
+      " value"
+     ],
+     [
+      1849.0,
+      "="
+     ],
+     [
+      1903.0,
+      "0"
+     ],
+     [
+      1960.0,
+      ","
+     ],
+     [
+      2026.7,
+      " next"
+     ],
+     [
+      2086.8,
+      "=None"
+     ],
+     [
+      2145.7,
+      "):\n"
+     ],
+     [
+      2203.6,
+      "       "
+     ],
+     [
+      2260.9,
+      " self"
+     ],
+     [
+      2322.1,
+      ".value"
+     ],
+     [
+      2379.3,
+      " ="
+     ],
+     [
+      2435.0,
+      " value"
+     ],
+     [
+      2492.5,
+      "\n"
+     ],
+     [
+      2549.6,
+      "       "
+     ],
+     [
+      2605.6,
+      " self"
+     ],
+     [
+      2664.2,
+      ".next"
+     ],
+     [
+      2722.6,
+      " ="
+     ],
+     [
+      2776.0,
+      " next"
+     ],
+     [
+      2831.6,
+      "\n\n"
+     ],
+     [
+      2887.8,
+      "def"
+     ],
+     [
+      2945.3,
+      " reverse"
+     ],
+     [
+      3003.9,
+      "_linked"
+     ],
+     [
+      3061.4,
+      "_list"
+     ],
+     [
+      3119.4,
+      "(head"
+     ],
+     [
+      3176.5,
+      "):\n"
+     ],
+     [
+      3232.8,
+      "   "
+     ],
+     [
+      3292.2,
+      " \"\"\"\n"
+     ],
+     [
+      3348.3,
+      "   "
+     ],
+     [
+      3405.7,
+      " Re"
+     ],
+     [
+      3467.9,
+      "vers"
+     ],
+     [
+      3523.2,
+      "es"
+     ],
+     [
+      3583.6,
+      " the"
+     ],
+     [
+      3648.8,
+      " given"
+     ],
+     [
+      3716.6,
+      " singly"
+     ]
+    ]
+   },
+   "speculative": {
+    "mode": "speculative",
+    "text": "Certainly! Below is a Python implementation of a function to reverse a singly-linked list:\n\n```python\nclass ListNode:\n    def __init__(self, value=0, next=None):\n        self.value = value\n        self.next = next\n\ndef reverse_linked_list(head):\n    \"\"\"\n    Reverses the given singly",
+    "total_time_ms": 3115.7439170056023,
+    "tokens_generated": 64,
+    "rounds": [
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       "Certainly",
+       "!",
+       " Below",
+       " is"
+      ],
+      "target_token": " a"
+     },
+     {
+      "proposed": 4,
+      "accepted": 1,
+      "draft_tokens": [
+       " Python",
+       " function",
+       " that",
+       " revers"
+      ],
+      "target_token": " implementation"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       " of",
+       " a",
+       " function",
+       " to"
+      ],
+      "target_token": " reverse"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       " a",
+       " singly",
+       "-linked",
+       " list"
+      ],
+      "target_token": ":\n\n"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       "```",
+       "python",
+       "\n",
+       "class"
+      ],
+      "target_token": " ListNode"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       ":\n",
+       "   ",
+       " def",
+       " __"
+      ],
+      "target_token": "init"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       "__(",
+       "self",
+       ",",
+       " value"
+      ],
+      "target_token": "="
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       "0",
+       ",",
+       " next",
+       "=None"
+      ],
+      "target_token": "):\n"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       "       ",
+       " self",
+       ".value",
+       " ="
+      ],
+      "target_token": " value"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       "\n",
+       "       ",
+       " self",
+       ".next"
+      ],
+      "target_token": " ="
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       " next",
+       "\n\n",
+       "def",
+       " reverse"
+      ],
+      "target_token": "_linked"
+     },
+     {
+      "proposed": 4,
+      "accepted": 2,
+      "draft_tokens": [
+       "_list",
+       "(head",
+       ":",
+       " ListNode"
+      ],
+      "target_token": "):\n"
+     },
+     {
+      "proposed": 4,
+      "accepted": 1,
+      "draft_tokens": [
+       "   ",
+       " prev",
+       "_node",
+       " ="
+      ],
+      "target_token": " \"\"\"\n"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       "   ",
+       " Re",
+       "vers",
+       "es"
+      ],
+      "target_token": " the"
+     },
+     {
+      "proposed": 1,
+      "accepted": 1,
+      "draft_tokens": [
+       " given"
+      ],
+      "target_token": " singly"
+     }
+    ],
+    "gamma": 4,
+    "target_calls": 15,
+    "timeline": [
+     [
+      458.4,
+      "Certainly! Below is a"
+     ],
+     [
+      672.2,
+      " Python implementation"
+     ],
+     [
+      880.7,
+      " of a function to reverse"
+     ],
+     [
+      1083.7,
+      " a singly-linked list:\n\n"
+     ],
+     [
+      1272.4,
+      "```python\nclass ListNode"
+     ],
+     [
+      1456.5,
+      ":\n    def __init"
+     ],
+     [
+      1654.1,
+      "__(self, value="
+     ],
+     [
+      1847.0,
+      "0, next=None):\n"
+     ],
+     [
+      2038.6,
+      "        self.value = value"
+     ],
+     [
+      2233.3,
+      "\n        self.next ="
+     ],
+     [
+      2421.5,
+      " next\n\ndef reverse_linked"
+     ],
+     [
+      2616.0,
+      "_list(head):\n"
+     ],
+     [
+      2822.5,
+      "    \"\"\"\n"
+     ],
+     [
+      3007.9,
+      "    Reverses the"
+     ],
+     [
+      3114.2,
+      " given singly"
+     ]
+    ],
+    "alpha_hat": 0.9423076923076923,
+    "acceptance_fraction": 0.8596491228070176,
+    "c_hat": 0.46231122878524644,
+    "predicted_speedup": 1.5637167185117362,
+    "draft_time_ms": 1985.5337079789024,
+    "target_time_ms": 1130.2102090266999,
+    "verify_pass_ms": 75.34734726844665
+   }
+  },
+  {
+   "prompt": "Summarise why transformers replaced RNNs for sequence modelling.",
+   "baseline": {
+    "mode": "baseline",
+    "text": "Transformers replaced Recurrent Neural Networks (RNNs) in sequence modeling due to several key advantages:\n\n1. **Attention Mechanism**: Transformers use an attention mechanism that allows them to focus on different parts of the input sequence during processing. This is particularly useful when dealing with long sequences or variable-length inputs.\n\n2.",
+    "total_time_ms": 3664.0769579971675,
+    "tokens_generated": 64,
+    "rounds": [],
+    "gamma": 1,
+    "target_calls": 64,
+    "timeline": [
+     [
+      93.3,
+      "Transform"
+     ],
+     [
+      148.6,
+      "ers"
+     ],
+     [
+      201.6,
+      " replaced"
+     ],
+     [
+      258.7,
+      " Rec"
+     ],
+     [
+      316.3,
+      "urrent"
+     ],
+     [
+      372.9,
+      " Neural"
+     ],
+     [
+      431.2,
+      " Networks"
+     ],
+     [
+      490.1,
+      " ("
+     ],
+     [
+      544.9,
+      "R"
+     ],
+     [
+      603.1,
+      "NN"
+     ],
+     [
+      659.2,
+      "s"
+     ],
+     [
+      713.0,
+      ")"
+     ],
+     [
+      766.6,
+      " in"
+     ],
+     [
+      820.6,
+      " sequence"
+     ],
+     [
+      875.1,
+      " modeling"
+     ],
+     [
+      929.4,
+      " due"
+     ],
+     [
+      983.4,
+      " to"
+     ],
+     [
+      1039.0,
+      " several"
+     ],
+     [
+      1095.5,
+      " key"
+     ],
+     [
+      1155.7,
+      " advantages"
+     ],
+     [
+      1210.4,
+      ":\n\n"
+     ],
+     [
+      1263.8,
+      "1"
+     ],
+     [
+      1319.7,
+      "."
+     ],
+     [
+      1376.9,
+      " **"
+     ],
+     [
+      1435.4,
+      "Attention"
+     ],
+     [
+      1493.3,
+      " Mechan"
+     ],
+     [
+      1552.8,
+      "ism"
+     ],
+     [
+      1606.8,
+      "**:"
+     ],
+     [
+      1662.5,
+      " Transformers"
+     ],
+     [
+      1718.9,
+      " use"
+     ],
+     [
+      1777.6,
+      " an"
+     ],
+     [
+      1838.5,
+      " attention"
+     ],
+     [
+      1892.1,
+      " mechanism"
+     ],
+     [
+      1944.4,
+      " that"
+     ],
+     [
+      2001.1,
+      " allows"
+     ],
+     [
+      2060.1,
+      " them"
+     ],
+     [
+      2115.5,
+      " to"
+     ],
+     [
+      2176.4,
+      " focus"
+     ],
+     [
+      2232.5,
+      " on"
+     ],
+     [
+      2289.8,
+      " different"
+     ],
+     [
+      2344.3,
+      " parts"
+     ],
+     [
+      2400.3,
+      " of"
+     ],
+     [
+      2458.3,
+      " the"
+     ],
+     [
+      2518.0,
+      " input"
+     ],
+     [
+      2575.3,
+      " sequence"
+     ],
+     [
+      2634.7,
+      " during"
+     ],
+     [
+      2692.9,
+      " processing"
+     ],
+     [
+      2752.5,
+      "."
+     ],
+     [
+      2816.9,
+      " This"
+     ],
+     [
+      2874.8,
+      " is"
+     ],
+     [
+      2931.9,
+      " particularly"
+     ],
+     [
+      2986.9,
+      " useful"
+     ],
+     [
+      3043.2,
+      " when"
+     ],
+     [
+      3098.7,
+      " dealing"
+     ],
+     [
+      3153.7,
+      " with"
+     ],
+     [
+      3211.9,
+      " long"
+     ],
+     [
+      3266.8,
+      " sequences"
+     ],
+     [
+      3322.4,
+      " or"
+     ],
+     [
+      3377.7,
+      " variable"
+     ],
+     [
+      3432.3,
+      "-length"
+     ],
+     [
+      3488.8,
+      " inputs"
+     ],
+     [
+      3547.0,
+      ".\n\n"
+     ],
+     [
+      3605.8,
+      "2"
+     ],
+     [
+      3662.7,
+      "."
+     ]
+    ]
+   },
+   "speculative": {
+    "mode": "speculative",
+    "text": "Transformers replaced Recurrent Neural Networks (RNNs) in sequence modeling due to several key advantages:\n\n1. **Attention Mechanism**: Transformers use an attention mechanism that allows them to focus on different parts of the input sequence during processing. This is particularly useful when dealing with long sequences or variable-length inputs.\n\n2.",
+    "total_time_ms": 4196.209000001545,
+    "tokens_generated": 64,
+    "rounds": [
+     {
+      "proposed": 4,
+      "accepted": 2,
+      "draft_tokens": [
+       "Transform",
+       "ers",
+       " and",
+       " Rec"
+      ],
+      "target_token": " replaced"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       " Rec",
+       "urrent",
+       " Neural",
+       " Networks"
+      ],
+      "target_token": " ("
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       "R",
+       "NN",
+       "s",
+       ")"
+      ],
+      "target_token": " in"
+     },
+     {
+      "proposed": 4,
+      "accepted": 0,
+      "draft_tokens": [
+       " the",
+       " field",
+       " of",
+       " natural"
+      ],
+      "target_token": " sequence"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       " modeling",
+       " due",
+       " to",
+       " several"
+      ],
+      "target_token": " key"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       " advantages",
+       ":\n\n",
+       "1",
+       "."
+      ],
+      "target_token": " **"
+     },
+     {
+      "proposed": 4,
+      "accepted": 0,
+      "draft_tokens": [
+       "Eff",
+       "iciency",
+       " and",
+       " Scal"
+      ],
+      "target_token": "Attention"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       " Mechan",
+       "ism",
+       "**:",
+       " Transformers"
+      ],
+      "target_token": " use"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       " an",
+       " attention",
+       " mechanism",
+       " that"
+      ],
+      "target_token": " allows"
+     },
+     {
+      "proposed": 4,
+      "accepted": 0,
+      "draft_tokens": [
+       " the",
+       " model",
+       " to",
+       " focus"
+      ],
+      "target_token": " them"
+     },
+     {
+      "proposed": 4,
+      "accepted": 1,
+      "draft_tokens": [
+       " to",
+       " capture",
+       " the",
+       " context"
+      ],
+      "target_token": " focus"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       " on",
+       " different",
+       " parts",
+       " of"
+      ],
+      "target_token": " the"
+     },
+     {
+      "proposed": 4,
+      "accepted": 2,
+      "draft_tokens": [
+       " input",
+       " sequence",
+       " at",
+       " each"
+      ],
+      "target_token": " during"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       " processing",
+       ".",
+       " This",
+       " is"
+      ],
+      "target_token": " particularly"
+     },
+     {
+      "proposed": 4,
+      "accepted": 1,
+      "draft_tokens": [
+       " useful",
+       " for",
+       " tasks",
+       " like"
+      ],
+      "target_token": " when"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       " dealing",
+       " with",
+       " long",
+       " sequences"
+      ],
+      "target_token": " or"
+     },
+     {
+      "proposed": 4,
+      "accepted": 0,
+      "draft_tokens": [
+       " large",
+       " amounts",
+       " of",
+       " data"
+      ],
+      "target_token": " variable"
+     },
+     {
+      "proposed": 4,
+      "accepted": 4,
+      "draft_tokens": [
+       "-length",
+       " inputs",
+       ".\n\n",
+       "2"
+      ],
+      "target_token": "."
+     }
+    ],
+    "gamma": 4,
+    "target_calls": 18,
+    "timeline": [
+     [
+      257.3,
+      "Transformers replaced"
+     ],
+     [
+      544.5,
+      " Recurrent Neural Networks ("
+     ],
+     [
+      776.7,
+      "RNNs) in"
+     ],
+     [
+      1055.1,
+      " sequence"
+     ],
+     [
+      1585.5,
+      " modeling due to several key"
+     ],
+     [
+      1825.0,
+      " advantages:\n\n1. **"
+     ],
+     [
+      2032.1,
+      "Attention"
+     ],
+     [
+      2207.6,
+      " Mechanism**: Transformers use"
+     ],
+     [
+      2410.8,
+      " an attention mechanism that allows"
+     ],
+     [
+      2610.6,
+      " them"
+     ],
+     [
+      2803.5,
+      " to focus"
+     ],
+     [
+      3028.0,
+      " on different parts of the"
+     ],
+     [
+      3225.6,
+      " input sequence during"
+     ],
+     [
+      3418.6,
+      " processing. This is particularly"
+     ],
+     [
+      3612.2,
+      " useful when"
+     ],
+     [
+      3805.9,
+      " dealing with long sequences or"
+     ],
+     [
+      4000.6,
+      " variable"
+     ],
+     [
+      4192.8,
+      "-length inputs.\n\n2."
+     ]
+    ],
+    "alpha_hat": 0.8518518518518519,
+    "acceptance_fraction": 0.6388888888888888,
+    "c_hat": 0.389130327981072,
+    "predicted_speedup": 1.4559711526841537,
+    "draft_time_ms": 2554.8344570124755,
+    "target_time_ms": 1641.3745429890696,
+    "verify_pass_ms": 91.18747461050387
+   }
+  }
+ ]
+}

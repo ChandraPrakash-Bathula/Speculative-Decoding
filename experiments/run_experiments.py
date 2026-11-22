@@ -12,12 +12,15 @@ Usage:
     python experiments/run_experiments.py --max-new-tokens 96 --repeats 5
 
 Run this on the machine whose numbers you intend to publish. The draft/target
-cost ratio c is a property of the hardware, not of the model pair, so results
-from one machine do not transfer to another.
+cost ratio c depends on the model pair AND on the execution environment
+(device, dtype, runtime overheads, memory pressure), so results from one
+configuration do not transfer to another. To measure a different pair, set
+DRAFT_MODEL / TARGET_MODEL (same tokenizer family); the pair is recorded in meta.
 """
 
 import argparse
 import json
+import math
 import platform
 import sys
 import time
@@ -34,9 +37,11 @@ from backend.main import (  # noqa: E402
     DTYPE,
     DRAFT_MODEL_NAME,
     TARGET_MODEL_NAME,
+    _encode_prompt,
     load_models,
     run_baseline,
     run_speculative,
+    state,
 )
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
@@ -74,10 +79,64 @@ def build_record(kind, prompt_id, prompt, k, repeat, payload):
         "text": payload["text"],
         "rounds": payload.get("rounds", []),
     }
-    for key in ("alpha_hat", "c_hat", "predicted_speedup", "draft_time_ms", "target_time_ms", "gamma"):
+    for key in ("alpha_hat", "acceptance_fraction", "c_hat", "predicted_speedup", "draft_time_ms",
+                "target_time_ms", "verify_pass_ms", "gamma"):
         if key in payload:
             record[key] = payload[key]
     return record
+
+
+def fp16_ulp(value: float) -> float:
+    """Spacing between adjacent fp16 numbers near `value` (10 mantissa bits)."""
+    return 2.0 ** (math.floor(math.log2(max(abs(value), 2.0 ** -14))) - 10)
+
+
+@torch.no_grad()
+def annotate_divergences(records, prompts):
+    """For each speculative output that differs from its baseline, record why.
+
+    Greedy speculative decoding is exact in exact arithmetic. In fp16, a
+    verification pass over K+1 tokens and a single-token decoding pass round
+    differently, so if the target is almost exactly tied between two tokens
+    the two runs can break the tie in opposite directions. This finds the
+    first token where the texts part ways, rescores the baseline sequence, and
+    stores how far apart the two candidates were, in fp16 rounding steps
+    (ULPs) at that magnitude. A gap of one or two ULPs is a numerical tie; a
+    large gap would mean a real bug, and verify_claims.py fails on it.
+    """
+    tokenizer = state["tokenizer"]
+    target = state["target_model"]
+    penalty = target.generation_config.repetition_penalty or 1.0
+    baseline_text = {r["prompt_id"]: r["text"] for r in records if r["kind"] == "baseline"}
+    cache = {}
+    for rec in records:
+        if rec["kind"] == "baseline" or rec["text"] == baseline_text.get(rec["prompt_id"]):
+            continue
+        key = (rec["prompt_id"], rec["text"])
+        if key not in cache:
+            prompt_ids = _encode_prompt(tokenizer, prompts[rec["prompt_id"]])["input_ids"][0]
+            base_ids = tokenizer(baseline_text[rec["prompt_id"]], add_special_tokens=False)["input_ids"]
+            spec_ids = tokenizer(rec["text"], add_special_tokens=False)["input_ids"]
+            j = next((i for i, (a, b) in enumerate(zip(base_ids, spec_ids)) if a != b), None)
+            if j is None:
+                cache[key] = {"token_index": None, "note": "texts differ only in length"}
+            else:
+                seq = torch.cat([prompt_ids, torch.tensor(base_ids[:j], device=prompt_ids.device)])
+                scores = target(seq.unsqueeze(0)).logits[0, -1].float()
+                seen = torch.unique(seq)
+                picked = scores[seen]
+                scores[seen] = torch.where(picked < 0, picked * penalty, picked / penalty)
+                a, b = scores[base_ids[j]].item(), scores[spec_ids[j]].item()
+                gap = abs(a - b)
+                cache[key] = {
+                    "token_index": j,
+                    "baseline_token": tokenizer.decode([base_ids[j]]),
+                    "speculative_token": tokenizer.decode([spec_ids[j]]),
+                    "score_gap": gap,
+                    "gap_in_fp16_ulps": gap / fp16_ulp(max(abs(a), abs(b))),
+                }
+        rec["divergence"] = cache[key]
+    return len(cache)
 
 
 def main():
@@ -126,6 +185,11 @@ def main():
                 print(f"[{done}/{total_cells}] spec {prompt_id} K={k} r{repeat} "
                       f"{payload['total_time_ms']:.0f}ms "
                       f"alpha={payload.get('alpha_hat')} c={payload.get('c_hat')}", flush=True)
+
+    # explain every mismatch against the baseline instead of leaving it to prose
+    n = annotate_divergences(records, prompts)
+    if n:
+        print(f"annotated {n} distinct divergence(s) from the baseline with their score gaps", flush=True)
 
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)

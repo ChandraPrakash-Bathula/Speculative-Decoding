@@ -7,6 +7,9 @@ export interface BarDatum {
   value: number | null;
   /** shown in the tooltip as supporting detail (e.g. "37 of 42 rounds") */
   detail?: string;
+  /** optional interval drawn as a whisker, e.g. a 95% confidence interval */
+  lo?: number | null;
+  hi?: number | null;
 }
 
 interface BarChartProps {
@@ -71,6 +74,8 @@ export function BarChart({
               );
             }
             const h = innerH - y(d.value);
+            const hasCi = d.lo != null && d.hi != null;
+            const labelTop = hasCi ? Math.min(y(d.value), y(d.hi as number)) : y(d.value);
             return (
               <g
                 key={d.label}
@@ -88,7 +93,14 @@ export function BarChart({
                   fill={color}
                   opacity={hover === null || hover === i ? 1 : 0.55}
                 />
-                <text x={cx} y={y(d.value) - 6} textAnchor="middle" className="chart-directlabel">
+                {hasCi && (
+                  <g stroke={INK.primary} strokeWidth={1.5} opacity={0.75}>
+                    <line x1={cx} x2={cx} y1={y(d.lo as number)} y2={y(d.hi as number)} />
+                    <line x1={cx - 6} x2={cx + 6} y1={y(d.lo as number)} y2={y(d.lo as number)} />
+                    <line x1={cx - 6} x2={cx + 6} y1={y(d.hi as number)} y2={y(d.hi as number)} />
+                  </g>
+                )}
+                <text x={cx} y={labelTop - 6} textAnchor="middle" className="chart-directlabel">
                   {format(d.value)}
                 </text>
                 <text x={cx} y={innerH + 20} textAnchor="middle" className="chart-tick">

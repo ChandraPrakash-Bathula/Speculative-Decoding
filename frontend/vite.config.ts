@@ -9,6 +9,8 @@ export default defineConfig({
     proxy: {
       "/generate": "http://127.0.0.1:8000",
       "/health": "http://127.0.0.1:8000",
+      "/bench": "http://127.0.0.1:8000",
+      "/distributions": "http://127.0.0.1:8000",
     },
   },
 });

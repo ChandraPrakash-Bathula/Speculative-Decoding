@@ -1,0 +1,13 @@
+Verifying claims against experiments/reference/m2-8gb/records.json
+
+  [PASS] Speculative output matches baseline up to fp16 ties   90/108 byte-identical; the other 18 split at fp16 ties (gap <= 1.0 ULP): [('creative', ' of', ' casting')]
+  [PASS] Target forward passes are reduced                     K=4: 3.39x fewer target passes than baseline
+  [PASS] Wall-clock speedup does not track call reduction      speedup below call reduction at every K; largest gap at K=8: 0.86x vs 4.47x
+  [PASS] Speedup versus K is peaked, not monotone              best K=3 is interior to [1, 2, 3, 4, 6, 8], consistent with a peaked curve
+  [PASS] Acceptance rate is a valid probability                alpha in [0.784, 0.807] across K
+  [PASS] Acceptance rate varies with prompt genre              alpha spans 0.309 across genres (creative=0.633 .. code=0.942)
+  [PASS] Per-position acceptance, with uncertainty             cannot distinguish the positions from one shared rate (chi2=1.15, df=3, p=0.765); rates 0.81 [0.77-0.85], 0.79 [0.74-0.84], 0.80 [0.74-0.85], 0.77 [0.70-0.83]; 351 rounds pooled
+  [SKIP] c depends on model pair and environment               c in [0.354, 0.537] for Qwen/Qwen2.5-0.5B-Instruct -> Qwen/Qwen2.5-1.5B-Instruct on mps; showing the pair and environment dependence needs a second records file (another pair or machine)
+  [PASS] One verification pass is far cheaper than K+1 passes  K=4: one verification pass of 5 tokens costs 1.21x a 1-token pass (threshold 2.5x, half of 5 sequential passes)
+
+all checked claims hold
