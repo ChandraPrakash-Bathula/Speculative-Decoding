@@ -99,7 +99,11 @@ export function RoundStepper({ rounds, resetKey }: RoundStepperProps) {
         ) : (
           <ol className="stepper-steps">
             <li>
-              <span className="stepper-step-title">The small model proposes {round.proposed} tokens, one after another.</span>
+              <span className="stepper-step-title">
+                {round.proposed === 1
+                  ? "The small model proposes 1 token."
+                  : `The small model proposes ${round.proposed} tokens, one after another.`}
+              </span>
               <span className="tchip-row">
                 {guesses.map((g, i) => (
                   <span key={i} className="tchip tchip-guess">
@@ -110,8 +114,9 @@ export function RoundStepper({ rounds, resetKey }: RoundStepperProps) {
             </li>
             <li>
               <span className="stepper-step-title">
-                The large model scores all {round.proposed} proposals in a <em>single</em> forward pass and compares
-                each with the token it would have chosen itself.
+                {round.proposed === 1
+                  ? "The large model scores the proposal in a single forward pass and compares it with the token it would have chosen itself."
+                  : `The large model scores all ${round.proposed} proposals in a single forward pass and compares each with the token it would have chosen itself.`}
               </span>
               <span className="tchip-row">
                 {guesses.map((g, i) => {
