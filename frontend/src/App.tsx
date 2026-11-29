@@ -24,7 +24,8 @@ export function App() {
         <span>
           Small model Qwen2.5-0.5B-Instruct guesses for big model Qwen2.5-1.5B-Instruct, through
           Transformers <code>assistant_model</code>. Every number is measured from a real run, never
-          simulated; recorded examples are labelled as such.
+          simulated; recorded examples are labelled as such. Code: MIT License. Teaching content:
+          CC BY 4.0.
         </span>
       </footer>
     </>
