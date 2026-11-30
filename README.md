@@ -9,14 +9,16 @@ pinned: false
 license: mit
 ---
 
-# Same Output, Fewer Passes: An Interactive Laboratory for Speculative Decoding
+# Fewer Passes, Same Output: Exploring the Performance Trade-offs of Speculative Decoding
 
 An interactive teaching resource on speculative decoding for advanced
 undergraduate and early graduate learners. It runs the algorithm on real
 models, Qwen2.5-0.5B-Instruct drafting for Qwen2.5-1.5B-Instruct through the
 `assistant_model` path of Hugging Face Transformers, and reports what happens
 inside the generation loop: every proposal, every acceptance decision, and the
-time spent drafting and verifying. Nothing in the interface is simulated.
+time spent drafting and verifying. All generation and performance measurements
+come from real model runs; recorded examples are labelled, and the
+sampling-exactness exercise is an explicitly identified Monte Carlo experiment.
 
 The central lesson is that a reduction in target-model forward passes does not
 translate proportionally into a reduction in wall-clock time. Learners measure
@@ -34,17 +36,18 @@ speedup model rather than taking them on trust.
 | Home (`/`) | first-time visitors | a schematic animation of drafting and verification, a glossary of six terms, and a guide to the rest of the site |
 | Try it live (`/playground`) | all learners | answers a question twice, once with the target model alone and once with speculative decoding. **Level 1** replays both runs side by side at their measured speeds. **Level 2** steps through each round, showing the draft model's actual proposals, which were accepted, and the token the target model supplied. **Level 3** (collapsed by default) reports α̂, ĉ, the measured cost of a verification pass, a per-position acceptance test with confidence intervals, and a sweep over K against the closed-form prediction. |
 | Use it (`/use`) | practitioners | configuration for Transformers, vLLM and llama.cpp, conditions under which speculation helps, and guidance on choosing K |
-| Theory (`/theory`) | learners going further | why verification is nearly free at small batch sizes, the algorithm, the proof that the output distribution is preserved (with an in-browser sampling experiment), a step-by-step derivation of the speedup model, the independence assumption and how to test it, and post-2023 methods |
+| Theory (`/theory`) | learners going further | why verification can be inexpensive at small batch sizes, the algorithm, the proof that the output distribution is preserved (with an in-browser sampling experiment), a step-by-step derivation of the speedup model, a position-homogeneity test and its limits, and post-2023 methods |
 | Lab guide (`/lab`) | instructors | prerequisites with refreshers, a 60-minute core path, an extended path, an exercise on changing the model pair, and instructor notes |
 
 The Playground opens on recorded runs so that it can be used before the models
 have loaded. Two recorded sets are included, one from an Apple M2 laptop with
 8 GB of memory and one from the NVIDIA T4 GPU that hosts the Space. On both
-machines this model pair produced no consistent speedup, for different reasons:
-on the laptop a verification pass over five tokens cost 1.3 to 2.3 times an
-ordinary decoding step, while on the T4 verification was essentially free but a
-draft step cost about 0.85 of a target step. The interface explains each run's
-limiting cost from that run's own measurements.
+machines this model pair produced no consistent speedup, for different reasons.
+On the laptop, the released reference run measured a five-token verification
+pass at 1.21 times the cost of an ordinary decoding step; on the T4, verification
+was close to the cost of an ordinary step, but each draft step cost about 0.85 of
+a target step. The interface explains each run's limiting cost from that run's
+own measurements.
 
 ## Using the material in a course
 
@@ -53,8 +56,10 @@ limiting cost from that run's own measurements.
   experiment, run one comparison on the hosted Space, and interpret the
   reference results.
 - **Extended path, a further 60 to 75 minutes.** Measure the verification-cost
-  premise, sweep K, test the independence assumption with confidence intervals,
-  and optionally change the model pair.
+  premise, sweep K, test whether conditional acceptance rates are homogeneous
+  across draft positions with confidence intervals, explain why this does not
+  establish independence between acceptance events, and optionally change the
+  model pair.
 - **Reference results.** `experiments/reference/m2-8gb/` contains a complete
   run of the measurement harness with instructor notes, so that a class on
   heterogeneous machines has a common point of comparison.
@@ -150,6 +155,6 @@ CC BY 4.0 (`LICENSE-CONTENT.md`).
 
 ## Citation
 
-Bathula, C. P., (2026). *Same output, fewer passes: An
-interactive laboratory for speculative decoding* [Educational resource].
+Bathula, C. P. (2026). *Fewer passes, same output: Exploring the performance
+trade-offs of speculative decoding* [Educational resource].
 https://github.com/ChandraPrakash-Bathula/Speculative-Decoding
