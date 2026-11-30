@@ -150,6 +150,6 @@ CC BY 4.0 (`LICENSE-CONTENT.md`).
 
 ## Citation
 
-Bathula, C. P., & Bathula, R. M. (2026). *Same output, fewer passes: An
+Bathula, C. P., (2026). *Same output, fewer passes: An
 interactive laboratory for speculative decoding* [Educational resource].
 https://github.com/ChandraPrakash-Bathula/Speculative-Decoding
