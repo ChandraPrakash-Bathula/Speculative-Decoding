@@ -1,14 +1,3 @@
----
-title: Speculative Decoding Playground
-emoji: ⚡
-colorFrom: blue
-colorTo: purple
-sdk: docker
-app_port: 7860
-pinned: false
-license: mit
----
-
 # Fewer Passes, Same Output: Exploring the Performance Trade-offs of Speculative Decoding
 
 An interactive teaching resource on speculative decoding for advanced
